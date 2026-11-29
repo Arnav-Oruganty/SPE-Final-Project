@@ -12,6 +12,10 @@ spec:
         - name: research-app
           image: DOCKERHUB_USERNAME/investment-research:latest
           ports: [{ containerPort: 3000 }]
+          env:
+            - name: ALPHA_VANTAGE_API_KEY
+              valueFrom:
+                secretKeyRef: { name: financial-data-provider, key: api-key, optional: true }
           resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 256Mi } }
           readinessProbe: { httpGet: { path: /health, port: 3000 }, initialDelaySeconds: 5, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /health, port: 3000 }, initialDelaySeconds: 15, periodSeconds: 20 }

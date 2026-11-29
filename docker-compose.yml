@@ -4,6 +4,7 @@ services:
     ports: ["3000:3000"]
     environment:
       PORT: 3000
+      ALPHA_VANTAGE_API_KEY: ${ALPHA_VANTAGE_API_KEY:-}
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }

@@ -1,7 +1,129 @@
-let companies = [], current, selected = [];
-const money = (n) => `$${Number(n).toLocaleString(undefined,{maximumFractionDigits:0})}M`;
-const pct = (n) => `${n.toFixed(1)}%`;
-async function init(){ companies = await fetch('/api/companies').then(r=>r.json()); const select=document.querySelector('#company'); select.innerHTML=companies.map(c=>`<option value="${c.identity.ticker}">${c.identity.name} (${c.identity.ticker})</option>`).join(''); document.querySelector('#company-count').textContent=String(companies.length).padStart(2,'0'); select.onchange=()=>{current=companies.find(c=>c.identity.ticker===select.value); render()}; document.querySelector('#add-compare').onclick=()=>{if(!selected.some(c=>c.identity.ticker===current.identity.ticker))selected.push(current); compare()}; document.querySelector('#reset').onclick=()=>{selected=[];compare()}; current=companies[0];render()}
-function render(){const c=current,m=c.metrics;document.querySelector('#company-head').innerHTML=`<div><h2>${c.identity.name}</h2><p>${c.identity.sector} · Latest annual filing</p></div><span class="ticker">${c.identity.ticker}</span>`;document.querySelector('#kpis').innerHTML=[['MARKET CAP',money(m.valuation.marketCap),''],['SHARE PRICE',`$${c.market.price.toFixed(2)}`,'USD'],['REVENUE',money(c.financials.income.revenue),`+${pct(m.growth.revenueGrowth)} YoY`],['FREE CASH FLOW',money(m.growth.freeCashFlow),'annual']].map(x=>`<div class="kpi"><label>${x[0]}</label><strong>${x[1]}</strong><small>${x[2]}</small></div>`).join('');const rows=[['Gross margin',pct(m.profitability.grossMargin),'Profitability'],['Operating margin',pct(m.profitability.operatingMargin),'Profitability'],['Net margin',pct(m.profitability.netMargin),'Profitability'],['Return on equity',pct(m.profitability.returnOnEquity),'Profitability'],['Current ratio',m.liquidity.currentRatio+'×','Liquidity'],['Debt to equity',m.leverage.debtToEquity+'×','Leverage'],['P/E ratio',m.valuation.peRatio+'×','Valuation'],['Price to book',m.valuation.priceToBook+'×','Valuation']];document.querySelector('#metric-table').innerHTML=rows.map(x=>`<div class="metric-row"><span>${x[0]}</span><b>${x[1]}</b><small>${x[2]}</small></div>`).join('');const bars=[['Gross margin',m.profitability.grossMargin],['Operating margin',m.profitability.operatingMargin],['Net margin',m.profitability.netMargin],['Return on equity',Math.min(m.profitability.returnOnEquity,100)]];document.querySelector('#bars').innerHTML=bars.map(x=>`<div class="bar-row"><div class="bar-label"><span>${x[0]}</span><b>${pct(x[1])}</b></div><div class="track"><div class="fill" style="width:${Math.max(2,Math.min(x[1],100))}%"></div></div></div>`).join('')}
-function compare(){const empty=document.querySelector('#comparison-empty'),table=document.querySelector('#comparison-table');empty.style.display=selected.length?'none':'block';if(!selected.length){table.innerHTML='';return}const fields=[['Market cap',c=>money(c.metrics.valuation.marketCap)],['P/E ratio',c=>c.metrics.valuation.peRatio+'×'],['Revenue growth',c=>pct(c.metrics.growth.revenueGrowth)],['Net margin',c=>pct(c.metrics.profitability.netMargin)],['Current ratio',c=>c.metrics.liquidity.currentRatio+'×'],['Debt / equity',c=>c.metrics.leverage.debtToEquity+'×']];table.innerHTML=`<thead><tr><th>Metric</th>${selected.map(c=>`<th>${c.identity.ticker}</th>`).join('')}</tr></thead><tbody>${fields.map(([n,f])=>`<tr><td>${n}</td>${selected.map(c=>`<td>${f(c)}</td>`).join('')}</tr>`).join('')}</tbody>`}
+let companies = [];
+let current;
+let selected = [];
+
+const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+})[character]);
+const money = (value) => isFiniteNumber(value)
+  ? `$${Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 })}M`
+  : 'N/A';
+const pct = (value) => isFiniteNumber(value) ? `${value.toFixed(1)}%` : 'N/A';
+const ratio = (value) => isFiniteNumber(value) ? `${value}×` : 'N/A';
+
+async function init() {
+  const error = document.querySelector('#app-error');
+  try {
+    const response = await fetch('/api/companies');
+    if (!response.ok) throw new Error(`Company request failed (${response.status})`);
+    companies = await response.json();
+    if (!Array.isArray(companies) || companies.length === 0) {
+      throw new Error('The API returned no supported companies');
+    }
+
+    const select = document.querySelector('#company');
+    select.innerHTML = companies
+      .map((company) => `<option value="${escapeHtml(company.identity.ticker)}">${escapeHtml(company.identity.name)} (${escapeHtml(company.identity.ticker)})</option>`)
+      .join('');
+    document.querySelector('#company-count').textContent = String(companies.length).padStart(2, '0');
+    select.onchange = () => {
+      current = companies.find((company) => company.identity.ticker === select.value);
+      render();
+    };
+    document.querySelector('#add-compare').onclick = () => {
+      if (!selected.some((company) => company.identity.ticker === current.identity.ticker)) {
+        selected.push(current);
+      }
+      compare();
+    };
+    document.querySelector('#reset').onclick = () => {
+      selected = [];
+      compare();
+    };
+    current = companies[0];
+    render();
+    compare();
+  } catch (requestError) {
+    error.hidden = false;
+    error.textContent = 'Could not load company data. Check that the research API is running, then refresh.';
+    console.error('Failed to initialize the research dashboard', requestError);
+  }
+}
+
+function render() {
+  const company = current;
+  const metrics = company.metrics;
+  const { dataContext } = company;
+  const isDemo = dataContext.source === 'Static demonstration fixture';
+  document.querySelector('#period-value').textContent = dataContext.reportingPeriod;
+  document.querySelector('#period-details').textContent = `${dataContext.currency} ${dataContext.units}`;
+  document.querySelector('#company-head').innerHTML = `<div><h2>${escapeHtml(company.identity.name)}</h2><p>${escapeHtml(company.identity.sector)} · ${escapeHtml(dataContext.source)}</p></div><span class="ticker">${escapeHtml(company.identity.ticker)}</span>`;
+  const quoteDate = company.market.priceAsOf ? ` Quote date: ${company.market.priceAsOf}.` : '';
+  const retrievalDate = dataContext.retrievedAt ? ` Retrieved: ${new Date(dataContext.retrievedAt).toLocaleString()}.` : '';
+  document.querySelector('#data-disclaimer').textContent = isDemo
+    ? 'Static demonstration data only; no live provider is configured.'
+    : `${dataContext.source} data.${quoteDate}${retrievalDate}`;
+
+  const growthLabel = isFiniteNumber(metrics.growth.revenueGrowth)
+    ? `${metrics.growth.revenueGrowth >= 0 ? '+' : ''}${pct(metrics.growth.revenueGrowth)} YoY`
+    : 'Unavailable';
+  document.querySelector('#kpis').innerHTML = [
+    ['MARKET CAP', money(metrics.valuation.marketCap), isDemo ? 'demo estimate' : 'calculated estimate'],
+    ['SHARE PRICE', isFiniteNumber(company.market.price) ? `$${company.market.price.toFixed(2)}` : 'N/A', company.market.priceAsOf || 'illustrative quote'],
+    ['REVENUE', money(company.financials.income.revenue), growthLabel],
+    ['FREE CASH FLOW', money(metrics.growth.freeCashFlow), dataContext.reportingPeriod]
+  ].map(([label, value, detail]) => `<div class="kpi"><label>${label}</label><strong>${value}</strong><small>${detail}</small></div>`).join('');
+
+  const rows = [
+    ['Gross margin', pct(metrics.profitability.grossMargin), 'Profitability'],
+    ['Operating margin', pct(metrics.profitability.operatingMargin), 'Profitability'],
+    ['Net margin', pct(metrics.profitability.netMargin), 'Profitability'],
+    ['Return on equity', pct(metrics.profitability.returnOnEquity), 'Profitability'],
+    ['Current ratio', ratio(metrics.liquidity.currentRatio), 'Liquidity'],
+    ['Quick ratio', ratio(metrics.liquidity.quickRatio), 'Liquidity'],
+    ['Debt to equity', ratio(metrics.leverage.debtToEquity), 'Leverage'],
+    ['Interest coverage', ratio(metrics.leverage.interestCoverage), 'Leverage'],
+    ['P/E ratio', ratio(metrics.valuation.peRatio), 'Valuation'],
+    ['Price to book', ratio(metrics.valuation.priceToBook), 'Valuation']
+  ];
+  document.querySelector('#metric-table').innerHTML = rows
+    .map(([name, value, category]) => `<div class="metric-row"><span>${name}</span><b>${value}</b><small>${category}</small></div>`)
+    .join('');
+
+  const bars = [
+    ['Gross margin', metrics.profitability.grossMargin],
+    ['Operating margin', metrics.profitability.operatingMargin],
+    ['Net margin', metrics.profitability.netMargin],
+    ['Return on equity', metrics.profitability.returnOnEquity]
+  ].filter(([, value]) => isFiniteNumber(value));
+  document.querySelector('#bars').innerHTML = bars.length
+    ? bars.map(([name, value]) => `<div class="bar-row"><div class="bar-label"><span>${name}</span><b>${pct(value)}</b></div><div class="track"><div class="fill" style="width:${Math.max(2, Math.min(value, 100))}%"></div></div></div>`).join('')
+    : '<p class="empty">No applicable profitability metrics are available.</p>';
+}
+
+function compare() {
+  const empty = document.querySelector('#comparison-empty');
+  const table = document.querySelector('#comparison-table');
+  empty.style.display = selected.length ? 'none' : 'block';
+  if (!selected.length) {
+    table.innerHTML = '';
+    return;
+  }
+
+  const fields = [
+    ['Market cap', (company) => money(company.metrics.valuation.marketCap)],
+    ['P/E ratio', (company) => ratio(company.metrics.valuation.peRatio)],
+    ['Revenue growth', (company) => pct(company.metrics.growth.revenueGrowth)],
+    ['Net margin', (company) => pct(company.metrics.profitability.netMargin)],
+    ['Current ratio', (company) => ratio(company.metrics.liquidity.currentRatio)],
+    ['Debt / equity', (company) => ratio(company.metrics.leverage.debtToEquity)]
+  ];
+  table.innerHTML = `<thead><tr><th>Metric</th>${selected.map((company) => `<th>${escapeHtml(company.identity.ticker)}</th>`).join('')}</tr></thead><tbody>${fields.map(([name, format]) => `<tr><td>${name}</td>${selected.map((company) => `<td>${format(company)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+}
+
 init();

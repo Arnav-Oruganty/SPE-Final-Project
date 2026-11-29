@@ -1,32 +1,61 @@
-function pct(value) {
-  return Number((value * 100).toFixed(2));
+function isFiniteNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
-function calculateMetrics(financials, market) {
+function divide(numerator, denominator) {
+  if (!isFiniteNumber(numerator) || !isFiniteNumber(denominator) || denominator === 0) {
+    return null;
+  }
+  const result = numerator / denominator;
+  return Number.isFinite(result) ? result : null;
+}
+
+function rounded(value, digits = 2) {
+  return isFiniteNumber(value) ? Number(value.toFixed(digits)) : null;
+}
+
+function subtract(left, right) {
+  return isFiniteNumber(left) && isFiniteNumber(right) ? left - right : null;
+}
+
+function percentage(numerator, denominator) {
+  const result = divide(numerator, denominator);
+  return result === null ? null : rounded(result * 100);
+}
+
+function calculateMetrics(financials, market, sector) {
   const { income, balanceSheet, cashFlow } = financials;
-  const revenueGrowth = (income.revenue - income.previousRevenue) / income.previousRevenue;
-  const eps = income.netIncome / market.sharesOutstanding;
+  const isFinancialSector = /financial|finance|bank/i.test(sector || '');
+  const revenueGrowth = percentage(subtract(income.revenue, income.previousRevenue), income.previousRevenue);
+  const eps = divide(income.netIncome, market.sharesOutstanding);
+  const marketCap = isFiniteNumber(market.price) && isFiniteNumber(market.sharesOutstanding)
+    ? market.price * market.sharesOutstanding
+    : null;
+  const freeCashFlow = isFiniteNumber(cashFlow.operatingCashFlow) && isFiniteNumber(cashFlow.capitalExpenditure)
+    ? subtract(cashFlow.operatingCashFlow, cashFlow.capitalExpenditure)
+    : null;
+
   return {
     profitability: {
-      grossMargin: pct((income.revenue - income.costOfRevenue) / income.revenue),
-      operatingMargin: pct(income.operatingIncome / income.revenue),
-      netMargin: pct(income.netIncome / income.revenue),
-      returnOnEquity: pct(income.netIncome / balanceSheet.shareholdersEquity)
+      grossMargin: isFinancialSector ? null : percentage(subtract(income.revenue, income.costOfRevenue), income.revenue),
+      operatingMargin: percentage(income.operatingIncome, income.revenue),
+      netMargin: percentage(income.netIncome, income.revenue),
+      returnOnEquity: percentage(income.netIncome, balanceSheet.shareholdersEquity)
     },
     liquidity: {
-      currentRatio: Number((balanceSheet.currentAssets / balanceSheet.currentLiabilities).toFixed(2)),
-      quickRatio: Number(((balanceSheet.currentAssets - balanceSheet.inventory) / balanceSheet.currentLiabilities).toFixed(2))
+      currentRatio: isFinancialSector ? null : rounded(divide(balanceSheet.currentAssets, balanceSheet.currentLiabilities)),
+      quickRatio: isFinancialSector ? null : rounded(divide(subtract(balanceSheet.currentAssets, balanceSheet.inventory), balanceSheet.currentLiabilities))
     },
     leverage: {
-      debtToEquity: Number((balanceSheet.totalDebt / balanceSheet.shareholdersEquity).toFixed(2)),
-      interestCoverage: Number((income.operatingIncome / income.interestExpense).toFixed(2))
+      debtToEquity: isFinancialSector ? null : rounded(divide(balanceSheet.totalDebt, balanceSheet.shareholdersEquity)),
+      interestCoverage: isFinancialSector ? null : rounded(divide(income.operatingIncome, income.interestExpense))
     },
     valuation: {
-      marketCap: Number((market.price * market.sharesOutstanding).toFixed(2)),
-      peRatio: Number((market.price / eps).toFixed(2)),
-      priceToBook: Number((market.price * market.sharesOutstanding / balanceSheet.shareholdersEquity).toFixed(2))
+      marketCap: rounded(marketCap),
+      peRatio: rounded(divide(market.price, eps)),
+      priceToBook: rounded(divide(marketCap, balanceSheet.shareholdersEquity))
     },
-    growth: { revenueGrowth: pct(revenueGrowth), freeCashFlow: cashFlow.operatingCashFlow - cashFlow.capitalExpenditure }
+    growth: { revenueGrowth, freeCashFlow }
   };
 }
 
