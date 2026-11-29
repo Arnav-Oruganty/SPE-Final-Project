@@ -63,6 +63,73 @@ infrastructure/elk/   Filebeat and Logstash pipeline configuration
 Jenkinsfile           CI/CD pipeline
 ```
 
-## Next implementation milestone
+## Next steps
 
-Persist provider responses and normalized records to PostgreSQL so cache/provenance survive restarts; support arbitrary ticker search and historical trends; then add provider quota/backoff policy, Kibana dashboards, and end-to-end deployment/logging checks. Validate the selected provider's plan and licensing before relying on live data.
+Use this section as the implementation backlog and handoff list for future coding-agent work. Before implementation, preserve provider and licensing constraints in the project design. After a task is completed, the coding agent must move the relevant capability into **What is implemented**, change the backlog item to a checked/complete status, add the verification performed, and remove or update any sentence that is now outdated. Do not mark a task complete until its tests or an end-to-end check demonstrate the behavior.
+
+### P0 - Complete the core product vertical slice
+
+- [ ] **Add persistent normalized financial data**
+  - Introduce PostgreSQL and migrations in Compose and Kubernetes.
+  - Store provider responses, normalized company records, reporting periods, currencies, units, source metadata, retrieval time, and cache freshness.
+  - Survive application restarts and document the refresh policy and fallback behavior.
+- [ ] **Support arbitrary company/ticker lookup**
+  - Add validated provider-backed search or symbol lookup beyond AAPL, MSFT, and JPM.
+  - Define clear 400/404/502 responses and keep fixture/demo behavior available for deterministic tests.
+- [ ] **Add historical financial trends**
+  - Retrieve and normalize a documented number of annual periods.
+  - Extend the API and dashboard with revenue, earnings, and selected-metric trend views.
+  - Align periods, currencies, and units and disclose unsupported or incomparable fields.
+- [ ] **Improve provider resilience**
+  - Implement TTL-backed caching and persisted cache reuse.
+  - Add rate-limit handling, bounded retries, exponential backoff, and provider quota/failure diagnostics.
+  - Keep mocked fixture and integration tests independent of live provider availability.
+
+### P1 - Finish observability and security
+
+- [ ] **Create usable Kibana views**
+  - Create and document a saved data view or index pattern.
+  - Add dashboards for HTTP status, request latency, provider success/failure, and application errors.
+  - Verify that the demo can show logs associated with a deployed application update.
+- [ ] **Strengthen logging and secrets handling**
+  - Add correlation IDs to requests and provider operations.
+  - Extend JSON events for ingestion completion/failure and metric-calculation warnings.
+  - Audit logs for accidental credentials or unnecessary personal data.
+  - Move provider and registry credentials to a repeatable Vault or equivalent secret-management workflow where feasible.
+- [ ] **Document metric and data definitions**
+  - Publish the canonical formula, units, and null-handling behavior for each metric.
+  - Record provider field mappings and any sector-specific exceptions.
+
+### P2 - Strengthen delivery and deployment evidence
+
+- [ ] **Replace remaining pipeline gaps**
+  - Prefer a GitHub webhook or confirmed SCM trigger over polling if feasible.
+  - Move deployment to a pinned immutable image tag or digest, removing reliance on mutable `latest`.
+  - Add a post-deploy HTTP smoke test and rollback instructions.
+- [ ] **Verify infrastructure paths end to end**
+  - Run the reusable Ansible role against a test target and document the commands and variables.
+  - Apply the namespace, deployment, service, and HPA to a clean cluster and record rollout evidence.
+  - Exercise scaling and log collection in the target environment.
+- [ ] **Add deployment configuration validation**
+  - Validate Compose and Kubernetes manifests in CI.
+  - Add a health/readiness check for the selected provider state without exposing secrets.
+  - Use HTTPS or document why the local course environment is not using it.
+
+### P3 - Complete validation and demonstration
+
+- [ ] **Expand automated coverage**
+  - Test provider field mapping, persistence, ticker lookup, historical trends, and cache behavior.
+  - Add end-to-end API and dashboard checks with controlled provider fixtures.
+  - Verify that missing data and provider failures never return non-finite metrics or crash the service.
+- [ ] **Prepare final demonstration evidence**
+  - Record the GitHub-to-Jenkins-to-Docker-to-Kubernetes update flow.
+  - Capture the live application, comparison/trend views, Jenkins stages, Kubernetes rollout, and Kibana dashboard.
+  - Update setup commands, architecture notes, limitations, risks, and final report links in this README.
+
+### Completion record
+
+Coding agents should add completed work here in reverse chronological order:
+
+| Date | Change | Verification |
+|---|---|---|
+|  |  |  |
