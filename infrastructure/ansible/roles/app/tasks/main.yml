@@ -1,0 +1,12 @@
+---
+- name: Create namespace
+  kubernetes.core.k8s:
+    state: present
+    src: "{{ playbook_dir }}/../k8s/namespace.yaml"
+- name: Apply application, service, and autoscaler
+  kubernetes.core.k8s:
+    state: present
+    src: "{{ item }}"
+  loop:
+    - "{{ playbook_dir }}/../k8s/deployment.yaml"
+    - "{{ playbook_dir }}/../k8s/hpa.yaml"

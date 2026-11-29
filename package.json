@@ -1,0 +1,14 @@
+{
+  "name": "investment-research-analytics-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automated investment research platform with a DevOps delivery pipeline.",
+  "scripts": {
+    "start": "node app/src/server.js",
+    "dev": "node --watch app/src/server.js",
+    "test": "node --test app/tests/*.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
