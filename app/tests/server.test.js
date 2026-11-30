@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const app = require('../src/server');
 const { companies } = require('../src/data');
+const { PersistenceError } = require('../src/persistence/financialRepository');
 
 let server;
 let baseUrl;
@@ -75,4 +76,54 @@ test('returns an explicit gateway error when the provider fails', async () => {
   assert.equal(response.status, 502);
   assert.equal(body.error, 'Financial data provider request failed');
   assert.equal(body.details, 'provider unavailable');
+});
+
+test('serves a fresh persisted record before requesting provider data', async () => {
+  const cached = structuredClone(companies[0]);
+  cached.dataContext.source = 'Alpha Vantage';
+  app.locals.financialRepository = {
+    getFreshCompany: async () => cached,
+    saveCompany: async () => assert.fail('fresh cache should not be written')
+  };
+  app.locals.dataProvider = { getCompany: async () => assert.fail('fresh cache should avoid provider request') };
+
+  const response = await fetch(`${baseUrl}/api/companies/AAPL`);
+  const result = await response.json();
+  app.locals.financialRepository = null;
+  app.locals.dataProvider = null;
+
+  assert.equal(response.status, 200);
+  assert.equal(result.dataContext.source, 'Alpha Vantage');
+});
+
+test('refreshes expired persisted data and returns a service error for store failures', async () => {
+  let saved = false;
+  const refreshed = structuredClone(companies[0]);
+  refreshed.dataContext = {
+    source: 'Alpha Vantage',
+    reportingPeriod: 'FY 2024',
+    currency: 'USD',
+    units: 'millions',
+    retrievedAt: new Date().toISOString()
+  };
+  app.locals.financialRepository = {
+    getFreshCompany: async () => null,
+    saveCompany: async () => { saved = true; }
+  };
+  app.locals.dataProvider = { getCompany: async () => refreshed };
+
+  const refreshResponse = await fetch(`${baseUrl}/api/companies/AAPL`);
+  assert.equal(refreshResponse.status, 200);
+  assert.equal(saved, true);
+
+  app.locals.financialRepository = {
+    getFreshCompany: async () => { throw new PersistenceError('database unavailable'); }
+  };
+  const unavailableResponse = await fetch(`${baseUrl}/api/companies/AAPL`);
+  const unavailableBody = await unavailableResponse.json();
+  app.locals.financialRepository = null;
+  app.locals.dataProvider = null;
+
+  assert.equal(unavailableResponse.status, 503);
+  assert.equal(unavailableBody.error, 'Financial data store request failed');
 });
