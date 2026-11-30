@@ -13,6 +13,9 @@ spec:
           image: DOCKERHUB_USERNAME/investment-research:latest
           ports: [{ containerPort: 3000 }]
           env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: financial-database, key: database-url }
             - name: ALPHA_VANTAGE_API_KEY
               valueFrom:
                 secretKeyRef: { name: financial-data-provider, key: api-key, optional: true }
