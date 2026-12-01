@@ -5,21 +5,74 @@ const companies = [
 ];
 
 function normalizedCompany(c) {
+  const reportingPeriod = 'FY 2024';
+  const financials = {
+    income: {
+      revenue: c.revenue,
+      previousRevenue: c.previousRevenue,
+      costOfRevenue: c.costOfRevenue,
+      operatingIncome: c.operatingIncome,
+      netIncome: c.netIncome,
+      interestExpense: c.interestExpense
+    },
+    balanceSheet: {
+      currentAssets: c.currentAssets,
+      currentLiabilities: c.currentLiabilities,
+      inventory: c.inventory,
+      totalDebt: c.totalDebt,
+      shareholdersEquity: c.shareholdersEquity
+    },
+    cashFlow: {
+      operatingCashFlow: c.operatingCashFlow,
+      capitalExpenditure: c.capitalExpenditure
+    }
+  };
+  const year = Number(reportingPeriod.slice(3));
+  const priorYearFinancials = {
+    income: {
+      revenue: c.previousRevenue,
+      previousRevenue: null,
+      costOfRevenue: null,
+      operatingIncome: null,
+      netIncome: null,
+      interestExpense: null
+    },
+    balanceSheet: {
+      currentAssets: null,
+      currentLiabilities: null,
+      inventory: null,
+      totalDebt: null,
+      shareholdersEquity: null
+    },
+    cashFlow: { operatingCashFlow: null, capitalExpenditure: null }
+  };
   return {
     identity: { ticker: c.ticker, name: c.name, sector: c.sector },
     dataContext: {
       source: 'Static demonstration fixture',
-      reportingPeriod: 'FY 2024',
+      reportingPeriod,
       currency: 'USD',
       units: 'millions',
       retrievedAt: null
     },
     market: { price: c.price, sharesOutstanding: c.sharesOutstanding },
-    financials: {
-      income: { revenue: c.revenue, previousRevenue: c.previousRevenue, costOfRevenue: c.costOfRevenue, operatingIncome: c.operatingIncome, netIncome: c.netIncome, interestExpense: c.interestExpense },
-      balanceSheet: { currentAssets: c.currentAssets, currentLiabilities: c.currentLiabilities, inventory: c.inventory, totalDebt: c.totalDebt, shareholdersEquity: c.shareholdersEquity },
-      cashFlow: { operatingCashFlow: c.operatingCashFlow, capitalExpenditure: c.capitalExpenditure }
-    }
+    financials,
+    history: [
+      ...(c.previousRevenue === null || c.previousRevenue === undefined ? [] : [{
+        reportingPeriod: `FY ${year - 1}`,
+        fiscalDateEnding: null,
+        currency: 'USD',
+        units: 'millions',
+        financials: priorYearFinancials
+      }]),
+      {
+        reportingPeriod,
+        fiscalDateEnding: null,
+        currency: 'USD',
+        units: 'millions',
+        financials
+      }
+    ]
   };
 }
 module.exports = { companies: companies.map(normalizedCompany) };

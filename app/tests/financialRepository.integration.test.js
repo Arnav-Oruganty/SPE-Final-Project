@@ -20,6 +20,24 @@ test('migrates PostgreSQL and round-trips financial data with cache expiry', {
     units: 'millions',
     retrievedAt: new Date().toISOString()
   };
+  const priorFinancials = structuredClone(company.financials);
+  priorFinancials.income.revenue = company.financials.income.previousRevenue;
+  company.history = [
+    {
+      reportingPeriod: 'FY 2024',
+      fiscalDateEnding: '2024-12-31',
+      currency: 'USD',
+      units: 'millions',
+      financials: company.financials
+    },
+    {
+      reportingPeriod: 'FY 2023',
+      fiscalDateEnding: '2023-12-31',
+      currency: 'USD',
+      units: 'millions',
+      financials: priorFinancials
+    }
+  ];
 
   try {
     await repository.initialize();
@@ -30,6 +48,8 @@ test('migrates PostgreSQL and round-trips financial data with cache expiry', {
     assert.equal(restored.dataContext.source, 'Integration test');
     assert.equal(restored.financials.income.revenue, company.financials.income.revenue);
     assert.equal(restored.market.price, company.market.price);
+    assert.deepEqual(restored.history.map((period) => period.reportingPeriod), ['FY 2024', 'FY 2023']);
+    assert.equal(restored.history[1].financials.income.revenue, company.financials.income.previousRevenue);
 
     const expiredRepository = createFinancialRepository(pool, {
       now: () => Date.now() + 25 * 60 * 60 * 1000

@@ -2,18 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>FinScope | Investment Research</title><link rel="stylesheet" href="/styles.css">
+  <title>FinScope | Investment Research</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dashboard-enhancements.css">
 </head>
 <body>
   <header><div class="brand"><span class="mark">↗</span><span>FinScope</span></div><nav>Research <span>Compare</span><span>Methodology</span></nav><div class="live"><i></i> Market data demo</div></header>
   <main>
     <section class="hero"><div><p class="eyebrow">INVESTMENT RESEARCH, SIMPLIFIED</p><h1>See the business<br><em>behind the ticker.</em></h1><p class="sub">Standardized financial statements, transparent metrics, and fast comparisons — in one focused workspace.</p></div><div class="hero-stat"><span>RESEARCH UNIVERSE</span><strong id="company-count">03</strong><small>companies • annual data</small></div></section>
     <section class="toolbar"><div><label for="company">ANALYZE COMPANY</label><select id="company"></select></div><div class="period"><label>REPORTING PERIOD</label><b id="period-value"></b><small id="period-details"></small></div><button id="add-compare">+ Add to comparison</button></section>
+    <section class="search-panel" aria-label="Company search">
+      <label for="company-search">FIND A COMPANY OR TICKER</label>
+      <div class="search-row"><input id="company-search" type="search" minlength="2" maxlength="80" placeholder="e.g. NVIDIA or NVDA"><button id="search-company">Search</button></div>
+      <p id="search-message" role="status"></p>
+      <div id="search-results" class="search-results"></div>
+    </section>
     <p id="app-error" class="app-error" role="alert" hidden></p>
     <section class="company-head" id="company-head"></section>
     <section class="kpis" id="kpis"></section>
     <section class="grid"><article class="panel metrics"><div class="panel-head"><div><p class="eyebrow">FINANCIAL HEALTH</p><h2>Core metrics</h2></div><span class="tag">Calculated</span></div><div id="metric-table"></div></article>
     <article class="panel"><div class="panel-head"><div><p class="eyebrow">PERFORMANCE</p><h2>Profitability profile</h2></div></div><div class="bars" id="bars"></div><p class="note">Margins are derived from the latest normalized annual statements.</p></article></section>
+    <section class="panel trends"><div class="panel-head"><div><p class="eyebrow">HISTORICAL PERFORMANCE</p><h2>Revenue and earnings trend</h2></div></div><div id="trend-chart" role="list" aria-label="Annual revenue and net income"></div><p class="note" id="trend-note"></p></section>
     <section class="panel comparison"><div class="panel-head"><div><p class="eyebrow">SIDE-BY-SIDE RESEARCH</p><h2>Company comparison</h2></div><button class="plain" id="reset">Clear selection</button></div><div id="comparison-empty" class="empty">Add companies to compare metrics using identical calculation definitions.</div><div class="table-wrap"><table id="comparison-table"></table></div></section>
     <section class="disclaimer"><b>Research tool, not investment advice.</b> <span id="data-disclaimer"></span> Unavailable inputs are shown as N/A.</section>
   </main><footer>FINSCOPE · AUTOMATED FINANCIAL RESEARCH <span>Structured data. Reproducible decisions.</span></footer><script src="/app.js"></script>

@@ -21,6 +21,38 @@ test.after(async () => {
   });
 });
 
+test('emits a generated request correlation ID instead of trusting a supplied header', async () => {
+  const response = await fetch(`${baseUrl}/health`, {
+    headers: { 'x-request-id': 'untrusted-client-value' }
+  });
+  const requestId = response.headers.get('x-request-id');
+
+  assert.equal(response.status, 200);
+  assert.match(requestId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.notEqual(requestId, 'untrusted-client-value');
+});
+
+test('correlates HTTP logs without recording query strings', async () => {
+  const entries = [];
+  const originalLog = console.log;
+  console.log = (entry) => entries.push(JSON.parse(entry));
+
+  let response;
+  try {
+    response = await fetch(`${baseUrl}/api/search?q=log-secret-sentinel`);
+    await response.text();
+  } finally {
+    console.log = originalLog;
+  }
+
+  const requestId = response.headers.get('x-request-id');
+  const requestLog = entries.find((entry) => entry.event === 'http_request');
+  assert.ok(requestLog);
+  assert.equal(requestLog.requestId, requestId);
+  assert.equal(requestLog.path, '/api/search');
+  assert.equal(JSON.stringify(entries).includes('log-secret-sentinel'), false);
+});
+
 test('serves company data with explicit demo provenance and unavailable metrics', async () => {
   const response = await fetch(`${baseUrl}/api/companies/JPM`);
   const company = await response.json();
@@ -28,6 +60,9 @@ test('serves company data with explicit demo provenance and unavailable metrics'
   assert.equal(response.status, 200);
   assert.equal(company.dataContext.source, 'Static demonstration fixture');
   assert.equal(company.dataContext.reportingPeriod, 'FY 2024');
+  assert.deepEqual(company.history.map((period) => period.reportingPeriod), ['FY 2023', 'FY 2024']);
+  assert.equal(company.history[0].financials.income.revenue, 148724);
+  assert.equal(company.history[0].financials.income.netIncome, null);
   assert.equal(company.metrics.profitability.grossMargin, null);
   assert.equal(company.metrics.leverage.interestCoverage, null);
   assert.equal(company.metrics.liquidity.currentRatio, null);
@@ -126,4 +161,44 @@ test('refreshes expired persisted data and returns a service error for store fai
 
   assert.equal(unavailableResponse.status, 503);
   assert.equal(unavailableBody.error, 'Financial data store request failed');
+});
+
+test('validates company search and serves deterministic fixture matches without a provider', async () => {
+  const invalid = await fetch(`${baseUrl}/api/search?q=x`);
+  const found = await fetch(`${baseUrl}/api/search?q=apple`);
+  const results = await found.json();
+
+  assert.equal(invalid.status, 400);
+  assert.equal(found.status, 200);
+  assert.deepEqual(results.map(({ ticker }) => ticker), ['AAPL']);
+});
+
+test('uses provider search results to load companies outside the demo fixture', async () => {
+  const dynamicCompany = structuredClone(companies[0]);
+  dynamicCompany.identity.ticker = 'XYZ';
+  dynamicCompany.identity.name = 'Example Corporation';
+  dynamicCompany.dataContext.source = 'Alpha Vantage';
+  app.locals.dataProvider = {
+    searchCompanies: async (query) => [{
+      ticker: 'XYZ',
+      name: query,
+      region: 'United States',
+      currency: 'USD'
+    }],
+    getCompany: async (ticker) => ({ ...dynamicCompany, identity: { ...dynamicCompany.identity, ticker } })
+  };
+
+  const searchResponse = await fetch(`${baseUrl}/api/search?q=Example`);
+  const searchResult = await searchResponse.json();
+  const companyResponse = await fetch(`${baseUrl}/api/companies/XYZ`);
+  const companyResult = await companyResponse.json();
+  const comparisonResponse = await fetch(`${baseUrl}/api/compare?tickers=XYZ`);
+  const comparison = await comparisonResponse.json();
+
+  app.locals.dataProvider = null;
+  assert.equal(searchResult[0].ticker, 'XYZ');
+  assert.equal(companyResponse.status, 200);
+  assert.equal(companyResult.identity.ticker, 'XYZ');
+  assert.equal(comparisonResponse.status, 200);
+  assert.equal(comparison[0].identity.ticker, 'XYZ');
 });

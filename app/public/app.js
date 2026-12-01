@@ -41,6 +41,10 @@ async function init() {
       }
       compare();
     };
+    document.querySelector('#search-company').onclick = searchCompanies;
+    document.querySelector('#company-search').onkeydown = (event) => {
+      if (event.key === 'Enter') searchCompanies();
+    };
     document.querySelector('#reset').onclick = () => {
       selected = [];
       compare();
@@ -52,6 +56,66 @@ async function init() {
     error.hidden = false;
     error.textContent = 'Could not load company data. Check that the research API is running, then refresh.';
     console.error('Failed to initialize the research dashboard', requestError);
+  }
+}
+
+async function searchCompanies() {
+  const input = document.querySelector('#company-search');
+  const message = document.querySelector('#search-message');
+  const results = document.querySelector('#search-results');
+  const query = input.value.trim();
+  results.innerHTML = '';
+  if (query.length < 2) {
+    message.textContent = 'Enter at least two characters to search.';
+    return;
+  }
+
+  message.textContent = 'Searching...';
+  try {
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+    const matches = await response.json();
+    if (!response.ok) throw new Error(matches.error || `Search failed (${response.status})`);
+    if (!matches.length) {
+      message.textContent = 'No supported United States dollar-denominated listings found.';
+      return;
+    }
+
+    message.textContent = `${matches.length} supported result${matches.length === 1 ? '' : 's'}.`;
+    results.innerHTML = matches.map((match) => (
+      `<button type="button" class="search-result" data-ticker="${escapeHtml(match.ticker)}">`
+      + `${escapeHtml(match.name)} <span>${escapeHtml(match.ticker)}</span></button>`
+    )).join('');
+    results.querySelectorAll('.search-result').forEach((button) => {
+      button.onclick = () => loadCompany(button.dataset.ticker);
+    });
+  } catch (requestError) {
+    message.textContent = 'Company search failed. Try again or check the provider configuration.';
+    console.error('Company search failed', requestError);
+  }
+}
+
+async function loadCompany(ticker) {
+  const message = document.querySelector('#search-message');
+  try {
+    const response = await fetch(`/api/companies/${encodeURIComponent(ticker)}`);
+    const company = await response.json();
+    if (!response.ok) throw new Error(company.error || `Company request failed (${response.status})`);
+
+    const select = document.querySelector('#company');
+    let option = [...select.options].find((item) => item.value === ticker);
+    if (!option) {
+      companies.push(company);
+      option = new Option(`${company.identity.name} (${ticker})`, ticker);
+      select.add(option);
+      document.querySelector('#company-count').textContent = String(companies.length).padStart(2, '0');
+    }
+    current = company;
+    select.value = ticker;
+    render();
+    message.textContent = `${company.identity.name} loaded.`;
+  } catch (requestError) {
+    message.textContent = 'Could not load this company. It may have no aligned USD annual statements.';
+    console.error('Failed to load company', requestError);
   }
 }
 
@@ -104,6 +168,43 @@ function render() {
   document.querySelector('#bars').innerHTML = bars.length
     ? bars.map(([name, value]) => `<div class="bar-row"><div class="bar-label"><span>${name}</span><b>${pct(value)}</b></div><div class="track"><div class="fill" style="width:${Math.max(2, Math.min(value, 100))}%"></div></div></div>`).join('')
     : '<p class="empty">No applicable profitability metrics are available.</p>';
+
+  renderTrends(company);
+}
+
+function renderTrends(company) {
+  const chart = document.querySelector('#trend-chart');
+  const note = document.querySelector('#trend-note');
+  const history = Array.isArray(company.history) ? [...company.history] : [];
+  history.sort((left, right) => left.reportingPeriod.localeCompare(right.reportingPeriod));
+  if (history.length < 2) {
+    chart.innerHTML = '<p class="empty">At least two annual periods are needed to show a trend.</p>';
+    note.textContent = 'Historical figures are shown only for comparable USD-reported periods.';
+    return;
+  }
+
+  const revenueScale = Math.max(...history
+    .map((period) => Math.abs(period.financials.income.revenue))
+    .filter(isFiniteNumber), 0);
+  const incomeScale = Math.max(...history
+    .map((period) => Math.abs(period.financials.income.netIncome))
+    .filter(isFiniteNumber), 0);
+
+  function measure(label, value, scale) {
+    if (!isFiniteNumber(value)) {
+      return `<div class="trend-measure"><span>${label}</span><span class="trend-na">N/A</span></div>`;
+    }
+    const width = scale ? Math.min(100, Math.abs(value) / scale * 100) : 0;
+    return `<div class="trend-measure"><span>${label}</span><div class="trend-track" aria-hidden="true"><div class="trend-fill" style="width:${width}%"></div></div><b>${money(value)}</b></div>`;
+  }
+
+  chart.innerHTML = history.map((period) => (
+    `<article class="trend-period" role="listitem"><h3>${escapeHtml(period.reportingPeriod)}</h3>`
+    + measure('Revenue', period.financials.income.revenue, revenueScale)
+    + measure('Net income', period.financials.income.netIncome, incomeScale)
+    + '</article>'
+  )).join('');
+  note.textContent = 'Bars are scaled independently by metric. Values are in USD millions; missing fields are shown as N/A.';
 }
 
 function compare() {

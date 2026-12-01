@@ -41,10 +41,13 @@ test('persists normalized provider data and applies versioned schema migrations'
   assert.ok(pool.statements.some(({ sql }) => sql.includes('CREATE TABLE companies')));
   const insert = pool.statements.find(({ sql }) => sql.includes('INSERT INTO financial_statements'));
   assert.ok(insert);
+  const periodInserts = pool.statements.filter(({ sql }) => sql.includes('INSERT INTO financial_statements'));
+  assert.equal(periodInserts.length, 2);
   assert.equal(insert.values[0], 'AAPL');
   assert.equal(insert.values[1], 'FY 2024');
-  assert.equal(insert.values[7], 230.1);
-  assert.equal(insert.values[10], 391035);
+  assert.equal(insert.values[8], 230.1);
+  assert.equal(insert.values[11], 391035);
+  assert.equal(periodInserts[1].values[1], 'FY 2023');
   assert.ok(pool.statements.some(({ sql }) => sql === 'COMMIT'));
 });
 
@@ -55,6 +58,7 @@ test('maps fresh database rows back to the API schema and returns null for misse
     sector: 'Technology',
     source: 'Alpha Vantage',
     reporting_period: 'FY 2024',
+    fiscal_date_ending: '2024-12-31',
     currency: 'USD',
     units: 'millions',
     retrieved_at: new Date('2025-01-01T00:00:00.000Z'),
@@ -83,6 +87,8 @@ test('maps fresh database rows back to the API schema and returns null for misse
   assert.equal(result.financials.income.revenue, 391035);
   assert.equal(result.financials.income.previousRevenue, null);
   assert.equal(result.market.price, 230.1);
+  assert.equal(result.history.length, 1);
+  assert.equal(result.history[0].fiscalDateEnding, '2024-12-31');
 
   const emptyRepository = createFinancialRepository(fakePool(), { now: () => Date.now() });
   assert.equal(await emptyRepository.getFreshCompany('MSFT'), null);
