@@ -33,6 +33,27 @@ services:
     ports: ["5601:5601"]
     environment: ["ELASTICSEARCH_HOSTS=http://elasticsearch:9200"]
     depends_on: [elasticsearch]
+  kibana-import:
+    image: curlimages/curl:8.12.1
+    entrypoint: ["/bin/sh", "-c"]
+    command: |
+      attempt=0
+      until curl -fsS http://kibana:5601/api/status >/dev/null; do
+        attempt=$$((attempt + 1))
+        if [ "$$attempt" -ge 60 ]; then
+          echo "Kibana did not become ready for saved-object import" >&2
+          exit 1
+        fi
+        sleep 2
+      done
+      curl --fail --silent --show-error -X POST \
+        -H "kbn-xsrf: true" \
+        -F "file=@/dashboards/financial-research.ndjson" \
+        "http://kibana:5601/api/saved_objects/_import?overwrite=true"
+    volumes:
+      - "./infrastructure/elk/kibana/financial-research.ndjson:/dashboards/financial-research.ndjson:ro"
+    depends_on: [kibana]
+    restart: on-failure
   logstash:
     image: docker.elastic.co/logstash/logstash:8.15.2
     volumes: ["./infrastructure/elk/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro"]

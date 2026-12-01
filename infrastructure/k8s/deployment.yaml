@@ -10,7 +10,7 @@ spec:
     spec:
       containers:
         - name: research-app
-          image: DOCKERHUB_USERNAME/investment-research:latest
+          image: DOCKERHUB_USERNAME/investment-research:git-REPLACE_WITH_COMMIT_SHA
           ports: [{ containerPort: 3000 }]
           env:
             - name: DATABASE_URL
