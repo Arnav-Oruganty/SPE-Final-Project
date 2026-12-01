@@ -32,6 +32,11 @@ function finiteNumber(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function dateOnly(value) {
+  if (!value) return null;
+  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+}
+
 class PersistenceError extends Error {
   constructor(message, options) {
     super(message, options);
@@ -46,12 +51,33 @@ function fromRow(row) {
       .map(([column]) => [column, finiteNumber(row[column])])
   );
   const financialValue = (column) => numeric[column];
+  const financials = {
+    income: {
+      revenue: financialValue('revenue'),
+      previousRevenue: financialValue('previous_revenue'),
+      costOfRevenue: financialValue('cost_of_revenue'),
+      operatingIncome: financialValue('operating_income'),
+      netIncome: financialValue('net_income'),
+      interestExpense: financialValue('interest_expense')
+    },
+    balanceSheet: {
+      currentAssets: financialValue('current_assets'),
+      currentLiabilities: financialValue('current_liabilities'),
+      inventory: financialValue('inventory'),
+      totalDebt: financialValue('total_debt'),
+      shareholdersEquity: financialValue('shareholders_equity')
+    },
+    cashFlow: {
+      operatingCashFlow: financialValue('operating_cash_flow'),
+      capitalExpenditure: financialValue('capital_expenditure')
+    }
+  };
   return {
     identity: { ticker: row.ticker, name: row.name, sector: row.sector },
     dataContext: {
       source: row.source,
       reportingPeriod: row.reporting_period,
-      currency: row.currency,
+      currency: row.currency.trim(),
       units: row.units,
       retrievedAt: new Date(row.retrieved_at).toISOString()
     },
@@ -60,27 +86,7 @@ function fromRow(row) {
       priceAsOf: row.price_as_of,
       sharesOutstanding: financialValue('shares_outstanding')
     },
-    financials: {
-      income: {
-        revenue: financialValue('revenue'),
-        previousRevenue: financialValue('previous_revenue'),
-        costOfRevenue: financialValue('cost_of_revenue'),
-        operatingIncome: financialValue('operating_income'),
-        netIncome: financialValue('net_income'),
-        interestExpense: financialValue('interest_expense')
-      },
-      balanceSheet: {
-        currentAssets: financialValue('current_assets'),
-        currentLiabilities: financialValue('current_liabilities'),
-        inventory: financialValue('inventory'),
-        totalDebt: financialValue('total_debt'),
-        shareholdersEquity: financialValue('shareholders_equity')
-      },
-      cashFlow: {
-        operatingCashFlow: financialValue('operating_cash_flow'),
-        capitalExpenditure: financialValue('capital_expenditure')
-      }
-    }
+    financials
   };
 }
 
@@ -138,7 +144,7 @@ function createFinancialRepository(pool, { now = () => Date.now(), cacheTtlMs = 
     try {
       const result = await pool.query(`
         SELECT c.ticker, c.name, c.sector, f.source, f.reporting_period,
-          f.currency, f.units, f.retrieved_at, f.price, f.price_as_of,
+          f.fiscal_date_ending, f.currency, f.units, f.retrieved_at, f.price, f.price_as_of,
           f.shares_outstanding, f.revenue, f.previous_revenue, f.cost_of_revenue,
           f.operating_income, f.net_income, f.interest_expense, f.current_assets,
           f.current_liabilities, f.inventory, f.total_debt, f.shareholders_equity,
@@ -146,10 +152,18 @@ function createFinancialRepository(pool, { now = () => Date.now(), cacheTtlMs = 
         FROM companies c
         JOIN financial_statements f ON f.ticker = c.ticker
         WHERE c.ticker = $1 AND f.expires_at > $2
-        ORDER BY f.retrieved_at DESC
-        LIMIT 1
+        ORDER BY f.fiscal_date_ending DESC NULLS LAST, f.retrieved_at DESC
       `, [ticker, new Date(now())]);
-      return result.rows[0] ? fromRow(result.rows[0]) : null;
+      if (!result.rows.length) return null;
+      const company = fromRow(result.rows[0]);
+      company.history = result.rows.map((row) => ({
+        reportingPeriod: row.reporting_period,
+        fiscalDateEnding: dateOnly(row.fiscal_date_ending),
+        currency: row.currency.trim(),
+        units: row.units,
+        financials: fromRow(row).financials
+      }));
+      return company;
     } catch (error) {
       throw new PersistenceError('Unable to read cached financial data', { cause: error });
     }
@@ -163,7 +177,17 @@ function createFinancialRepository(pool, { now = () => Date.now(), cacheTtlMs = 
       throw new PersistenceError('Financial data is missing required identity or provenance metadata');
     }
 
-    const values = fields.map(([, pathParts]) => nestedValue({ market, ...financials }, pathParts));
+    const snapshots = company.history?.length ? [...company.history].sort((left, right) => (
+      String(right.fiscalDateEnding || right.reportingPeriod)
+        .localeCompare(String(left.fiscalDateEnding || left.reportingPeriod))
+    )) : [{
+      reportingPeriod: dataContext.reportingPeriod,
+      fiscalDateEnding: null,
+      currency: dataContext.currency,
+      units: dataContext.units,
+      financials,
+      market
+    }];
     const expiresAt = new Date(now() + cacheTtlMs);
     let client;
     let transactionStarted = false;
@@ -178,39 +202,48 @@ function createFinancialRepository(pool, { now = () => Date.now(), cacheTtlMs = 
           name = EXCLUDED.name, sector = EXCLUDED.sector, updated_at = NOW()
       `, [identity.ticker, identity.name, identity.sector]);
 
-      await client.query(`
-        INSERT INTO financial_statements (
-          ticker, reporting_period, source, currency, units, retrieved_at, expires_at,
-          price, price_as_of, shares_outstanding, revenue, previous_revenue,
-          cost_of_revenue, operating_income, net_income, interest_expense,
-          current_assets, current_liabilities, inventory, total_debt,
-          shareholders_equity, operating_cash_flow, capital_expenditure
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-          $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23
-        )
-        ON CONFLICT (ticker, reporting_period) DO UPDATE SET
-          source = EXCLUDED.source, currency = EXCLUDED.currency, units = EXCLUDED.units,
-          retrieved_at = EXCLUDED.retrieved_at, expires_at = EXCLUDED.expires_at,
-          price = EXCLUDED.price, price_as_of = EXCLUDED.price_as_of,
-          shares_outstanding = EXCLUDED.shares_outstanding, revenue = EXCLUDED.revenue,
-          previous_revenue = EXCLUDED.previous_revenue, cost_of_revenue = EXCLUDED.cost_of_revenue,
-          operating_income = EXCLUDED.operating_income, net_income = EXCLUDED.net_income,
-          interest_expense = EXCLUDED.interest_expense, current_assets = EXCLUDED.current_assets,
-          current_liabilities = EXCLUDED.current_liabilities, inventory = EXCLUDED.inventory,
-          total_debt = EXCLUDED.total_debt, shareholders_equity = EXCLUDED.shareholders_equity,
-          operating_cash_flow = EXCLUDED.operating_cash_flow,
-          capital_expenditure = EXCLUDED.capital_expenditure
-      `, [
-        identity.ticker,
-        dataContext.reportingPeriod,
-        dataContext.source,
-        dataContext.currency,
-        dataContext.units,
-        new Date(retrievedAt),
-        expiresAt,
-        ...values
-      ]);
+      for (const snapshot of snapshots) {
+        const snapshotMarket = snapshot.reportingPeriod === dataContext.reportingPeriod ? market : {};
+        const values = fields.map(([, pathParts]) => nestedValue({
+          market: snapshotMarket,
+          ...snapshot.financials
+        }, pathParts));
+        await client.query(`
+          INSERT INTO financial_statements (
+            ticker, reporting_period, fiscal_date_ending, source, currency, units, retrieved_at, expires_at,
+            price, price_as_of, shares_outstanding, revenue, previous_revenue,
+            cost_of_revenue, operating_income, net_income, interest_expense,
+            current_assets, current_liabilities, inventory, total_debt,
+            shareholders_equity, operating_cash_flow, capital_expenditure
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+            $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24
+          )
+          ON CONFLICT (ticker, reporting_period) DO UPDATE SET
+            fiscal_date_ending = EXCLUDED.fiscal_date_ending,
+            source = EXCLUDED.source, currency = EXCLUDED.currency, units = EXCLUDED.units,
+            retrieved_at = EXCLUDED.retrieved_at, expires_at = EXCLUDED.expires_at,
+            price = EXCLUDED.price, price_as_of = EXCLUDED.price_as_of,
+            shares_outstanding = EXCLUDED.shares_outstanding, revenue = EXCLUDED.revenue,
+            previous_revenue = EXCLUDED.previous_revenue, cost_of_revenue = EXCLUDED.cost_of_revenue,
+            operating_income = EXCLUDED.operating_income, net_income = EXCLUDED.net_income,
+            interest_expense = EXCLUDED.interest_expense, current_assets = EXCLUDED.current_assets,
+            current_liabilities = EXCLUDED.current_liabilities, inventory = EXCLUDED.inventory,
+            total_debt = EXCLUDED.total_debt, shareholders_equity = EXCLUDED.shareholders_equity,
+            operating_cash_flow = EXCLUDED.operating_cash_flow,
+            capital_expenditure = EXCLUDED.capital_expenditure
+        `, [
+          identity.ticker,
+          snapshot.reportingPeriod,
+          snapshot.fiscalDateEnding ? new Date(snapshot.fiscalDateEnding) : null,
+          dataContext.source,
+          snapshot.currency || dataContext.currency,
+          snapshot.units || dataContext.units,
+          new Date(retrievedAt),
+          expiresAt,
+          ...values
+        ]);
+      }
       await client.query('COMMIT');
       transactionStarted = false;
     } catch (error) {
