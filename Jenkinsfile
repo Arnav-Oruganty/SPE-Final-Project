@@ -13,9 +13,7 @@ pipeline {
           set -eu
           trap 'docker compose stop postgres >/dev/null 2>&1 || true' EXIT
           docker compose up --detach postgres
-          docker compose run --build --rm \
-            -e TEST_DATABASE_URL=postgresql://finance:local-development-only@postgres:5432/finance \
-            research-app npm test
+          docker compose run --build --rm test
         '''
       }
     }
