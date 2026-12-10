@@ -1,12 +1,67 @@
 ---
+- name: Require an immutable application image
+  ansible.builtin.assert:
+    that:
+      - app_image is defined
+      - app_image | length > 0
+      - app_image is search(':git-[0-9a-f]{12}$')
+    fail_msg: "Pass app_image as a commit-tagged image, for example registry/investment-research:git-0123456789ab."
+
 - name: Create namespace
   kubernetes.core.k8s:
     state: present
     src: "{{ playbook_dir }}/../k8s/namespace.yaml"
-- name: Apply application, service, and autoscaler
+
+- name: Read the pre-provisioned database secret
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    name: financial-database
+    namespace: finance
+  register: financial_database_secret
+  no_log: true
+
+- name: Validate database secret keys
+  ansible.builtin.assert:
+    that:
+      - financial_database_secret.resources | length == 1
+      - "'database' in (financial_database_secret.resources[0].data | default({}))"
+      - "'username' in (financial_database_secret.resources[0].data | default({}))"
+      - "'password' in (financial_database_secret.resources[0].data | default({}))"
+      - "'database-url' in (financial_database_secret.resources[0].data | default({}))"
+    fail_msg: "Secret finance/financial-database must contain database, username, password, and database-url keys."
+
+- name: Apply PostgreSQL service and StatefulSet
   kubernetes.core.k8s:
     state: present
-    src: "{{ item }}"
-  loop:
-    - "{{ playbook_dir }}/../k8s/deployment.yaml"
-    - "{{ playbook_dir }}/../k8s/hpa.yaml"
+    src: "{{ playbook_dir }}/../k8s/postgres.yaml"
+
+- name: Wait for PostgreSQL to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: postgres
+    namespace: finance
+  register: postgres_statefulset
+  until: >-
+    postgres_statefulset.resources | length == 1 and
+    (postgres_statefulset.resources[0].status.readyReplicas | default(0) | int) >= 1
+  retries: 30
+  delay: 10
+
+- name: Apply application Deployment with the built image
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', playbook_dir ~ '/../k8s/deployment.yaml.j2') | from_yaml }}"
+    wait: true
+    wait_timeout: 180
+
+- name: Apply application Service
+  kubernetes.core.k8s:
+    state: present
+    src: "{{ playbook_dir }}/../k8s/service.yaml"
+
+- name: Apply application autoscaler
+  kubernetes.core.k8s:
+    state: present
+    src: "{{ playbook_dir }}/../k8s/hpa.yaml"

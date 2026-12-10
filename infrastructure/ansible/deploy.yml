@@ -2,4 +2,6 @@
 - name: Deploy Investment Research platform
   hosts: kubernetes_control_plane
   gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
   roles: [app]
