@@ -29,7 +29,7 @@ pipeline {
     stage('Verify rollout and smoke test') {
       steps {
         sh 'kubectl rollout status deployment/investment-research --namespace finance --timeout=120s'
-        sh 'kubectl run --rm --restart=Never --image=curlimages/curl:8.12.1 --namespace finance --command -- curl -fsS --max-time 20 http://investment-research/health'
+        sh 'kubectl run --rm --restart=Never --image=curlimages/curl:8.12.1 --namespace finance --command -- curl -fsS --max-time 20 http://investment-research/readyz'
       }
     }
   }

@@ -169,6 +169,14 @@ function createFinancialRepository(pool, { now = () => Date.now(), cacheTtlMs = 
     }
   }
 
+  async function checkHealth() {
+    try {
+      await pool.query('SELECT 1');
+    } catch (error) {
+      throw new PersistenceError('Unable to reach the financial data store', { cause: error });
+    }
+  }
+
   async function saveCompany(company) {
     const { identity, dataContext, market, financials } = company;
     const retrievedAt = Date.parse(dataContext?.retrievedAt);
@@ -262,7 +270,7 @@ function createFinancialRepository(pool, { now = () => Date.now(), cacheTtlMs = 
     }
   }
 
-  return { initialize, getFreshCompany, saveCompany };
+  return { initialize, getFreshCompany, saveCompany, checkHealth };
 }
 
 module.exports = { createFinancialRepository, PersistenceError };

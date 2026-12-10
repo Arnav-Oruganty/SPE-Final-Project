@@ -1,16 +1,15 @@
 const express = require('express');
 const path = require('path');
 const { randomUUID } = require('node:crypto');
-const { companies } = require('./data');
 const { calculateMetrics } = require('./analytics');
-const { AlphaVantageProvider } = require('./providers/alphaVantage');
+const { BharatStockProvider } = require('./providers/bharatStock');
 const { Pool } = require('pg');
 const { createFinancialRepository, PersistenceError } = require('./persistence/financialRepository');
 
 const app = express();
 const port = process.env.PORT || 3000;
-const dataProvider = process.env.ALPHA_VANTAGE_API_KEY
-  ? new AlphaVantageProvider(process.env.ALPHA_VANTAGE_API_KEY)
+const dataProvider = process.env.BHARATSTOCK_API_KEY
+  ? new BharatStockProvider(process.env.BHARATSTOCK_API_KEY)
   : null;
 app.locals.dataProvider = dataProvider;
 app.locals.financialRepository = null;
@@ -101,15 +100,15 @@ function persistenceFailure(res, error, requestId) {
   return res.status(503).json({ error: 'Financial data store request failed', details: message });
 }
 
-async function resolveCompany(ticker, fallback = null, requestId) {
+async function resolveCompany(ticker, requestId) {
   const repository = app.locals.financialRepository;
   if (repository) {
     const cached = await repository.getFreshCompany(ticker);
-    if (cached) return cached;
+    if (cached && cached.dataContext.source === 'BharatStock' && cached.dataContext.currency === 'INR') return cached;
   }
 
   const provider = app.locals.dataProvider;
-  if (!provider) return fallback;
+  if (!provider) throw new Error('BharatStock API key is not configured');
 
   const startedAt = Date.now();
   let resolved;
@@ -147,10 +146,36 @@ async function resolveCompany(ticker, fallback = null, requestId) {
 app.get('/health', (_req, res) => res.json({
   status: 'ok',
   service: 'research-api',
-  dataSource: app.locals.dataProvider ? 'Alpha Vantage' : 'Static demonstration fixture',
+  dataSource: app.locals.dataProvider ? 'BharatStock' : 'Not configured',
   persistenceEnabled: Boolean(app.locals.financialRepository),
   timestamp: new Date().toISOString()
 }));
+app.get('/readyz', async (req, res) => {
+  const repository = app.locals.financialRepository;
+  try {
+    // A process without persistence is intentionally ready: it serves the documented
+    // deterministic fixture (or provider-backed data) without a database dependency.
+    if (repository?.checkHealth) await repository.checkHealth();
+    return res.json({
+      status: 'ready',
+      persistenceEnabled: Boolean(repository),
+      providerConfigured: Boolean(app.locals.dataProvider)
+    });
+  } catch (error) {
+    console.error(JSON.stringify({
+      level: 'error',
+      timestamp: new Date().toISOString(),
+      service: 'research-api',
+      event: 'readiness_check_failure',
+      requestId: req.requestId,
+      errorCode: error?.code || 'READINESS_ERROR'
+    }));
+    return res.status(503).json({
+      status: 'not_ready',
+      error: 'Financial data store is unavailable'
+    });
+  }
+});
 app.get('/api/search', async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   if (query.length < 2 || query.length > 80 || /[\u0000-\u001f\u007f]/.test(query)) {
@@ -158,18 +183,7 @@ app.get('/api/search', async (req, res) => {
   }
 
   const provider = app.locals.dataProvider;
-  if (!provider) {
-    const normalizedQuery = query.toLowerCase();
-    return res.json(companies
-      .filter(({ identity }) => identity.ticker.toLowerCase().includes(normalizedQuery)
-        || identity.name.toLowerCase().includes(normalizedQuery))
-      .map(({ identity }) => ({
-        ticker: identity.ticker,
-        name: identity.name,
-        region: 'United States',
-        currency: 'USD'
-      })));
-  }
+  if (!provider) return res.status(503).json({ error: 'BharatStock API key is not configured' });
 
   try {
     const results = await provider.searchCompanies(query);
@@ -186,28 +200,15 @@ app.get('/api/search', async (req, res) => {
     return providerFailure(res, error, req.requestId);
   }
 });
-app.get('/api/companies', async (_req, res) => {
-  try {
-    const resolved = await Promise.all(companies.map((company) => resolveCompany(
-      company.identity.ticker,
-      company,
-      _req.requestId
-    )));
-    res.json(resolved.map((company) => enriched(company, _req.requestId)));
-  } catch (error) {
-    if (error instanceof PersistenceError) return persistenceFailure(res, error, _req.requestId);
-    providerFailure(res, error, _req.requestId);
-  }
-});
+app.get('/api/companies', (_req, res) => res.json([]));
 app.get('/api/companies/:ticker', async (req, res) => {
   const ticker = req.params.ticker.toUpperCase();
   if (!/^[A-Z0-9.-]{1,15}$/.test(ticker)) {
     return res.status(400).json({ error: 'Ticker is malformed' });
   }
 
-  const fallback = companies.find((company) => company.identity.ticker === ticker) || null;
   try {
-    const company = await resolveCompany(ticker, fallback, req.requestId);
+    const company = await resolveCompany(ticker, req.requestId);
     if (!company) return res.status(404).json({ error: 'Company not found' });
     return res.json(enriched(company, req.requestId));
   } catch (error) {
@@ -226,16 +227,13 @@ app.get('/api/compare', async (req, res) => {
   }
 
   const uniqueTickers = [...new Set(requested)];
-  const supportedTickers = new Set(companies.map((company) => company.identity.ticker));
-  const unsupported = uniqueTickers.filter((ticker) => !supportedTickers.has(ticker));
-  if (unsupported.length && !app.locals.dataProvider && !app.locals.financialRepository) {
-    return res.status(400).json({ error: 'Unsupported ticker(s)', tickers: unsupported });
+  if (uniqueTickers.length > 10 || uniqueTickers.some((ticker) => ticker.length > 15)) {
+    return res.status(400).json({ error: 'Compare up to 10 valid tickers' });
   }
 
   try {
     const resolved = await Promise.all(uniqueTickers.map((ticker) => resolveCompany(
       ticker,
-      companies.find((company) => company.identity.ticker === ticker) || null,
       req.requestId
     )));
     const missing = resolved

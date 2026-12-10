@@ -11,7 +11,7 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => (
   "'": '&#39;'
 })[character]);
 const money = (value) => isFiniteNumber(value)
-  ? `$${Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 })}M`
+  ? `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })} Cr`
   : 'N/A';
 const pct = (value) => isFiniteNumber(value) ? `${value.toFixed(1)}%` : 'N/A';
 const ratio = (value) => isFiniteNumber(value) ? `${value}×` : 'N/A';
@@ -22,9 +22,7 @@ async function init() {
     const response = await fetch('/api/companies');
     if (!response.ok) throw new Error(`Company request failed (${response.status})`);
     companies = await response.json();
-    if (!Array.isArray(companies) || companies.length === 0) {
-      throw new Error('The API returned no supported companies');
-    }
+    if (!Array.isArray(companies)) throw new Error('Invalid company list');
 
     const select = document.querySelector('#company');
     select.innerHTML = companies
@@ -36,7 +34,7 @@ async function init() {
       render();
     };
     document.querySelector('#add-compare').onclick = () => {
-      if (!selected.some((company) => company.identity.ticker === current.identity.ticker)) {
+      if (current && !selected.some((company) => company.identity.ticker === current.identity.ticker)) {
         selected.push(current);
       }
       compare();
@@ -50,7 +48,8 @@ async function init() {
       compare();
     };
     current = companies[0];
-    render();
+    if (current) render();
+    else document.querySelector('#search-message').textContent = 'Search for an Indian listed company to begin.';
     compare();
   } catch (requestError) {
     error.hidden = false;
@@ -76,7 +75,7 @@ async function searchCompanies() {
     const matches = await response.json();
     if (!response.ok) throw new Error(matches.error || `Search failed (${response.status})`);
     if (!matches.length) {
-      message.textContent = 'No supported United States dollar-denominated listings found.';
+      message.textContent = 'No listed Indian companies found.';
       return;
     }
 
@@ -89,7 +88,7 @@ async function searchCompanies() {
       button.onclick = () => loadCompany(button.dataset.ticker);
     });
   } catch (requestError) {
-    message.textContent = 'Company search failed. Try again or check the provider configuration.';
+    message.textContent = requestError.message;
     console.error('Company search failed', requestError);
   }
 }
@@ -114,7 +113,7 @@ async function loadCompany(ticker) {
     render();
     message.textContent = `${company.identity.name} loaded.`;
   } catch (requestError) {
-    message.textContent = 'Could not load this company. It may have no aligned USD annual statements.';
+    message.textContent = 'Could not load this company. Check the API key, quota and annual statement availability.';
     console.error('Failed to load company', requestError);
   }
 }
@@ -138,7 +137,7 @@ function render() {
     : 'Unavailable';
   document.querySelector('#kpis').innerHTML = [
     ['MARKET CAP', money(metrics.valuation.marketCap), isDemo ? 'demo estimate' : 'calculated estimate'],
-    ['SHARE PRICE', isFiniteNumber(company.market.price) ? `$${company.market.price.toFixed(2)}` : 'N/A', company.market.priceAsOf || 'illustrative quote'],
+    ['SHARE PRICE', isFiniteNumber(company.market.price) ? `₹${company.market.price.toFixed(2)}` : 'N/A', company.market.priceAsOf || 'date unavailable'],
     ['REVENUE', money(company.financials.income.revenue), growthLabel],
     ['FREE CASH FLOW', money(metrics.growth.freeCashFlow), dataContext.reportingPeriod]
   ].map(([label, value, detail]) => `<div class="kpi"><label>${label}</label><strong>${value}</strong><small>${detail}</small></div>`).join('');
@@ -179,7 +178,7 @@ function renderTrends(company) {
   history.sort((left, right) => left.reportingPeriod.localeCompare(right.reportingPeriod));
   if (history.length < 2) {
     chart.innerHTML = '<p class="empty">At least two annual periods are needed to show a trend.</p>';
-    note.textContent = 'Historical figures are shown only for comparable USD-reported periods.';
+    note.textContent = 'Historical figures require at least two annual periods.';
     return;
   }
 
@@ -204,7 +203,7 @@ function renderTrends(company) {
     + measure('Net income', period.financials.income.netIncome, incomeScale)
     + '</article>'
   )).join('');
-  note.textContent = 'Bars are scaled independently by metric. Values are in USD millions; missing fields are shown as N/A.';
+  note.textContent = 'Bars are scaled independently by metric. Values are in INR crores; missing fields are shown as N/A.';
 }
 
 function compare() {

@@ -32,6 +32,30 @@ test('emits a generated request correlation ID instead of trusting a supplied he
   assert.notEqual(requestId, 'untrusted-client-value');
 });
 
+test('reports readiness without exposing configuration and checks persistence when enabled', async () => {
+  const ready = await fetch(`${baseUrl}/readyz`);
+  const readyBody = await ready.json();
+  assert.equal(ready.status, 200);
+  assert.deepEqual(readyBody, {
+    status: 'ready',
+    persistenceEnabled: false,
+    providerConfigured: false
+  });
+
+  app.locals.financialRepository = {
+    checkHealth: async () => { throw new PersistenceError('connection refused'); }
+  };
+  const unavailable = await fetch(`${baseUrl}/readyz`);
+  const unavailableBody = await unavailable.json();
+  app.locals.financialRepository = null;
+
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(unavailableBody, {
+    status: 'not_ready',
+    error: 'Financial data store is unavailable'
+  });
+});
+
 test('correlates HTTP logs without recording query strings', async () => {
   const entries = [];
   const originalLog = console.log;
@@ -53,19 +77,12 @@ test('correlates HTTP logs without recording query strings', async () => {
   assert.equal(JSON.stringify(entries).includes('log-secret-sentinel'), false);
 });
 
-test('serves company data with explicit demo provenance and unavailable metrics', async () => {
+test('does not serve hardcoded demonstration data', async () => {
   const response = await fetch(`${baseUrl}/api/companies/JPM`);
   const company = await response.json();
 
-  assert.equal(response.status, 200);
-  assert.equal(company.dataContext.source, 'Static demonstration fixture');
-  assert.equal(company.dataContext.reportingPeriod, 'FY 2024');
-  assert.deepEqual(company.history.map((period) => period.reportingPeriod), ['FY 2023', 'FY 2024']);
-  assert.equal(company.history[0].financials.income.revenue, 148724);
-  assert.equal(company.history[0].financials.income.netIncome, null);
-  assert.equal(company.metrics.profitability.grossMargin, null);
-  assert.equal(company.metrics.leverage.interestCoverage, null);
-  assert.equal(company.metrics.liquidity.currentRatio, null);
+  assert.equal(response.status, 502);
+  assert.match(company.details, /not configured/);
 });
 
 test('rejects missing and malformed comparison ticker lists', async () => {
@@ -76,16 +93,14 @@ test('rejects missing and malformed comparison ticker lists', async () => {
   assert.equal(malformed.status, 400);
 });
 
-test('deduplicates supported comparison tickers and rejects unsupported tickers', async () => {
+test('deduplicates comparison tickers', async () => {
+  app.locals.dataProvider = { getCompany: async () => companies[1] };
   const duplicate = await fetch(`${baseUrl}/api/compare?tickers=MSFT,MSFT`);
   const duplicateResult = await duplicate.json();
-  const unsupported = await fetch(`${baseUrl}/api/compare?tickers=AAPL,UNKNOWN`);
-  const unsupportedResult = await unsupported.json();
+  app.locals.dataProvider = null;
 
   assert.equal(duplicateResult.length, 1);
   assert.equal(duplicateResult[0].identity.ticker, 'MSFT');
-  assert.equal(unsupported.status, 400);
-  assert.deepEqual(unsupportedResult.tickers, ['UNKNOWN']);
 });
 
 test('uses the configured financial provider for supported companies', async () => {
@@ -115,7 +130,8 @@ test('returns an explicit gateway error when the provider fails', async () => {
 
 test('serves a fresh persisted record before requesting provider data', async () => {
   const cached = structuredClone(companies[0]);
-  cached.dataContext.source = 'Alpha Vantage';
+  cached.dataContext.source = 'BharatStock';
+  cached.dataContext.currency = 'INR';
   app.locals.financialRepository = {
     getFreshCompany: async () => cached,
     saveCompany: async () => assert.fail('fresh cache should not be written')
@@ -128,7 +144,7 @@ test('serves a fresh persisted record before requesting provider data', async ()
   app.locals.dataProvider = null;
 
   assert.equal(response.status, 200);
-  assert.equal(result.dataContext.source, 'Alpha Vantage');
+  assert.equal(result.dataContext.source, 'BharatStock');
 });
 
 test('refreshes expired persisted data and returns a service error for store failures', async () => {
@@ -163,14 +179,14 @@ test('refreshes expired persisted data and returns a service error for store fai
   assert.equal(unavailableBody.error, 'Financial data store request failed');
 });
 
-test('validates company search and serves deterministic fixture matches without a provider', async () => {
+test('validates company search and requires a provider', async () => {
   const invalid = await fetch(`${baseUrl}/api/search?q=x`);
   const found = await fetch(`${baseUrl}/api/search?q=apple`);
   const results = await found.json();
 
   assert.equal(invalid.status, 400);
-  assert.equal(found.status, 200);
-  assert.deepEqual(results.map(({ ticker }) => ticker), ['AAPL']);
+  assert.equal(found.status, 503);
+  assert.match(results.error, /not configured/);
 });
 
 test('uses provider search results to load companies outside the demo fixture', async () => {

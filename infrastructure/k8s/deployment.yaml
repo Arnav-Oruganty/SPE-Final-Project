@@ -16,11 +16,11 @@ spec:
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef: { name: financial-database, key: database-url }
-            - name: ALPHA_VANTAGE_API_KEY
+            - name: BHARATSTOCK_API_KEY
               valueFrom:
                 secretKeyRef: { name: financial-data-provider, key: api-key, optional: true }
           resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 256Mi } }
-          readinessProbe: { httpGet: { path: /health, port: 3000 }, initialDelaySeconds: 5, periodSeconds: 10 }
+          readinessProbe: { httpGet: { path: /readyz, port: 3000 }, initialDelaySeconds: 5, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /health, port: 3000 }, initialDelaySeconds: 15, periodSeconds: 20 }
 ---
 apiVersion: v1

@@ -16,7 +16,7 @@ services:
     ports: ["3000:3000"]
     environment:
       PORT: 3000
-      ALPHA_VANTAGE_API_KEY: ${ALPHA_VANTAGE_API_KEY:-}
+      BHARATSTOCK_API_KEY: ${BHARATSTOCK_API_KEY:-}
       DATABASE_URL: ${DATABASE_URL:-postgresql://finance:local-development-only@postgres:5432/finance}
     depends_on:
       postgres:
