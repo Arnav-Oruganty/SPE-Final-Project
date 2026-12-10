@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Pool } = require('pg');
 const { createFinancialRepository } = require('../src/persistence/financialRepository');
-const { companies } = require('../src/data');
+const { company: fixtureCompany } = require('./fixtures/company');
 
 test('migrates PostgreSQL and round-trips financial data with cache expiry', {
   skip: !process.env.TEST_DATABASE_URL
@@ -11,33 +11,15 @@ test('migrates PostgreSQL and round-trips financial data with cache expiry', {
   const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
   const ticker = `T${randomUUID().replaceAll('-', '').slice(0, 7).toUpperCase()}`;
   const repository = createFinancialRepository(pool);
-  const company = structuredClone(companies[0]);
+  const company = structuredClone(fixtureCompany);
   company.identity.ticker = ticker;
   company.dataContext = {
     source: 'Integration test',
-    reportingPeriod: 'FY 2024',
-    currency: 'USD',
-    units: 'millions',
+    reportingPeriod: 'FY 2025',
+    currency: 'INR',
+    units: 'crores',
     retrievedAt: new Date().toISOString()
   };
-  const priorFinancials = structuredClone(company.financials);
-  priorFinancials.income.revenue = company.financials.income.previousRevenue;
-  company.history = [
-    {
-      reportingPeriod: 'FY 2024',
-      fiscalDateEnding: '2024-12-31',
-      currency: 'USD',
-      units: 'millions',
-      financials: company.financials
-    },
-    {
-      reportingPeriod: 'FY 2023',
-      fiscalDateEnding: '2023-12-31',
-      currency: 'USD',
-      units: 'millions',
-      financials: priorFinancials
-    }
-  ];
 
   try {
     await repository.initialize();
@@ -48,7 +30,7 @@ test('migrates PostgreSQL and round-trips financial data with cache expiry', {
     assert.equal(restored.dataContext.source, 'Integration test');
     assert.equal(restored.financials.income.revenue, company.financials.income.revenue);
     assert.equal(restored.market.price, company.market.price);
-    assert.deepEqual(restored.history.map((period) => period.reportingPeriod), ['FY 2024', 'FY 2023']);
+    assert.deepEqual(restored.history.map((period) => period.reportingPeriod), ['FY 2025', 'FY 2024']);
     assert.equal(restored.history[1].financials.income.revenue, company.financials.income.previousRevenue);
 
     const expiredRepository = createFinancialRepository(pool, {

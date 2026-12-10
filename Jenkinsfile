@@ -7,7 +7,18 @@ pipeline {
   }
   stages {
     stage('Checkout') { steps { checkout scm } }
-    stage('Test') { steps { sh 'npm ci && npm test' } }
+    stage('Test') {
+      steps {
+        sh '''
+          set -eu
+          trap 'docker compose stop postgres >/dev/null 2>&1 || true' EXIT
+          docker compose up --detach postgres
+          docker compose run --build --rm \
+            -e TEST_DATABASE_URL=postgresql://finance:local-development-only@postgres:5432/finance \
+            research-app npm test
+        '''
+      }
+    }
     stage('Validate deployment configuration') {
       steps {
         sh 'docker compose config --quiet'
@@ -16,7 +27,7 @@ pipeline {
           .venv-ansible/bin/python -m pip install --disable-pip-version-check -r infrastructure/ansible/requirements.txt
           .venv-ansible/bin/ansible-galaxy collection install -r infrastructure/ansible/requirements.yml
           .venv-ansible/bin/ansible-playbook --syntax-check -i infrastructure/ansible/inventory.ini infrastructure/ansible/deploy.yml
-          .venv-ansible/bin/python -c 'import yaml; from pathlib import Path; files = sorted(Path("infrastructure/k8s").glob("*.yaml*")); assert files; [list(yaml.safe_load_all(path.read_text())) for path in files]; print(f"Validated YAML in {len(files)} Kubernetes manifest files")'
+          .venv-ansible/bin/python -c 'import json, yaml; from pathlib import Path; files = sorted(Path("infrastructure/k8s").glob("*.yaml*")); assert files; [list(yaml.safe_load_all(path.read_text())) for path in files]; yaml.safe_load(Path("infrastructure/elk/filebeat.yml").read_text()); [json.loads(line) for line in Path("infrastructure/elk/kibana/financial-research.ndjson").read_text().splitlines()]; print(f"Validated {len(files)} Kubernetes manifests, Filebeat YAML, and Kibana saved objects")'
         '''
       }
     }
@@ -28,9 +39,16 @@ pipeline {
             env.IMAGE_TAG = "git-${sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()}"
             env.IMAGE = "${env.DOCKERHUB_USERNAME}/investment-research:${env.IMAGE_TAG}"
           }
-          sh 'docker build -t "$IMAGE" .'
-          sh 'printf "%s" "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin'
-          sh 'docker push "$IMAGE"'
+          withEnv(["DOCKER_CONFIG=${env.WORKSPACE}/.docker-config"]) {
+            sh '''
+              set -eu
+              mkdir -p "$DOCKER_CONFIG"
+              trap 'docker logout >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
+              docker build -t "$IMAGE" .
+              printf "%s" "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+              docker push "$IMAGE"
+            '''
+          }
         }
       }
     }
@@ -45,7 +63,7 @@ pipeline {
             ).trim()
             env.DEPLOYMENT_UPDATED = 'true'
           }
-          sh '.venv-ansible/bin/ansible-playbook -i infrastructure/ansible/inventory.ini infrastructure/ansible/deploy.yml --extra-vars "app_image=$IMAGE"'
+          sh '.venv-ansible/bin/ansible-playbook -i infrastructure/ansible/inventory.ini infrastructure/ansible/deploy.yml --extra-vars "app_image=$IMAGE create_namespace=false"'
         }
       }
     }

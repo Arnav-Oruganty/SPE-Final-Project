@@ -1,5 +1,6 @@
 node_modules/
 .venv-ansible/
+.docker-config/
 .env
 coverage/
 logs/

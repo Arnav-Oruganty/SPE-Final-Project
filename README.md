@@ -1,6 +1,6 @@
 # Investment Research & Analytics Platform
 
-Search Indian listed companies, review annual financials and compare calculated metrics. Data comes from BharatStock's NSE/BSE coverage; quotes are end-of-day, not live. This is a research aid, not investment advice.
+Search Indian listed companies, review annual financials and compare calculated metrics. With a configured API key, data comes from BharatStock's NSE/BSE coverage; quotes are end-of-day, not live. This is a research aid, not investment advice.
 
 ## Get an API key
 
@@ -20,7 +20,7 @@ npm start
 
 Open http://localhost:3000 and search for a company such as RELIANCE or TCS. The export lasts only for the current terminal session; set it again in a new terminal. Avoid committing keys or sharing terminal history. Without a key, search reports that the provider is not configured. The application does not substitute demo companies.
 
-For Docker Compose, copy `.env.example` to `.env`, edit `BHARATSTOCK_API_KEY` there, then run `docker compose up --build`. Compose reads `.env` automatically; Node.js run directly with `npm start` does not. `.env` is ignored by Git. The included database password is for local development only; update both the password and `DATABASE_URL` together for other environments.
+For Docker Compose, copy `.env.example` to `.env`, optionally set `BHARATSTOCK_API_KEY`, then run `docker compose up --build`. Compose reads `.env` automatically; Node.js run directly with `npm start` does not. `.env` is ignored by Git. Without a provider key, the dashboard opens but search and company data return a clear provider-not-configured response. The included database password is for local development only; update both the password and `DATABASE_URL` together for other environments.
 
 Set `DATABASE_URL` for optional PostgreSQL persistence when running directly. Migrations run at startup. Fresh BharatStock INR records are reused for 24 hours; old U.S. provider records are ignored. Provider and database failures are reported rather than silently serving demo data.
 
@@ -34,20 +34,33 @@ Metrics are rounded to two decimal places. Profit margins use income divided by 
 
 `GET /api/search?q=reliance` searches the provider; `GET /api/companies/:ticker` returns a company; `GET /api/compare?tickers=RELIANCE,TCS` compares up to ten companies. `GET /health` is liveness and `GET /readyz` checks the configured database. The empty `/api/companies` list avoids spending the free quota on a predefined universe. Search loads companies on demand. Tickers shared by NSE and BSE resolve to the provider's default NSE listing.
 
-Run `npm test`. PostgreSQL integration tests require a configured test database; see `app/tests/financialRepository.integration.test.js`.
+Run `npm test`. PostgreSQL integration tests require `TEST_DATABASE_URL`; see `app/tests/financialRepository.integration.test.js`. GitHub Actions provisions PostgreSQL and runs the full suite on pushes and pull requests. Jenkins runs the suite and validates the Compose, Ansible, and Kubernetes configuration before any main-branch deployment.
+
+## DevOps workflow and demonstration
+
+The project demonstrates the required software-production workflow:
+
+1. **Version control and CI trigger:** push a change to GitHub. Configure the Jenkins GitHub plugin and repository webhook at `https://<jenkins-host>/github-webhook/` for push events; Jenkins checks out the commit and runs the Jenkinsfile.
+2. **Continuous integration:** Jenkins starts the Compose PostgreSQL service, runs the test suite inside the production Node image (including the PostgreSQL integration test), then checks Compose, Ansible syntax, Kubernetes manifests, Filebeat YAML, and Kibana saved objects. GitHub Actions also runs the test suite with PostgreSQL for pushes and pull requests.
+3. **Container delivery:** on `main`, Jenkins builds the Node.js image, tags it with the 12-character commit ID, and pushes it to Docker Hub. The image runs as non-root UID 1000.
+4. **Configuration management and orchestration:** Jenkins calls the Ansible deployment role with that exact image. After the one-time namespace and Secret setup, Ansible deploys PostgreSQL and waits for readiness, then applies the app Deployment, Service, and HPA. Kubernetes performs a rolling update with readiness/liveness probes and resource requests/limits.
+5. **Verification and recovery:** Jenkins waits for the rollout and calls `/readyz` through the in-cluster Service. On failure it restores the prior image, when one was present. A browser refresh then serves the updated application.
+6. **Observability:** Docker Compose starts Elasticsearch, Logstash, Filebeat, and Kibana and imports the `Financial Research Operations` dashboard. In Compose, the app writes the same structured events to stdout and a shared log volume; Filebeat tails that volume and sends events to Logstash, which indexes them in Elasticsearch. Generate requests in the app, wait for ingestion, then inspect the dashboard at `http://localhost:5601`.
+
+For a concise course demonstration, show a passing test run, the Jenkins stages for a pushed commit, the new commit-tagged Docker image, the Kubernetes Deployment rollout and ready pods, the refreshed app, and the Kibana dashboard with the correlated HTTP request logs. Do not use a real provider key in screenshots or terminal recordings.
 
 ## Kubernetes deployment with Ansible and Jenkins
 
 Jenkins runs tests and deployment configuration checks on every branch. On `main`, it builds and pushes an image tagged with the 12-character source commit, invokes the Ansible playbook with that exact image, waits for the rollout, and checks `/readyz` through the in-cluster Service. If rollout or smoke verification fails, Jenkins restores the previously deployed image when one exists. Feature branches do not access the cluster.
 
-Ansible applies the namespace, PostgreSQL Service and StatefulSet, waits for the database pod, then applies the application Deployment, Service, and HPA. The Deployment manifest is a Jinja template so the commit-tagged image is passed into Kubernetes rather than using a placeholder. PostgreSQL uses a 2 GiB persistent volume claim; the cluster needs a default storage class or an explicitly configured storage class. The Docker Hub repository must be public with the current Deployment template; private repositories require an `imagePullSecrets` entry and a provisioned pull secret. The cluster also needs Metrics Server for HPA metrics to work.
+Ansible can create the namespace when run with cluster-level permissions. Jenkins expects the namespace and database Secret to be provisioned once, then applies the PostgreSQL Service and StatefulSet, waits for the database pod, and applies the application Deployment, Service, and HPA using namespace-scoped permissions. The Deployment manifest is a Jinja template so the commit-tagged image is passed into Kubernetes rather than using a placeholder. PostgreSQL uses a 2 GiB persistent volume claim; the cluster needs a default storage class or an explicitly configured storage class. The Docker Hub repository must be public with the current Deployment template; private repositories require an `imagePullSecrets` entry and a provisioned pull secret. The cluster also needs Metrics Server for HPA metrics to work.
 
-Before the first deployment, configure the Jenkins agent with Python 3.12+, Docker with registry access, `kubectl`, and network access to the target cluster. On a clean cluster, create the `finance` namespace once with `kubectl apply -f infrastructure/k8s/namespace.yaml`, then provision the `financial-database` Secret in that namespace through the cluster's secret-management process. Add these Jenkins credentials:
+Before the first deployment, configure the Jenkins agent with Python 3.12+, Docker and Docker Compose v2, `kubectl`, and network access to the target cluster. On a clean cluster, create the `finance` namespace once with `kubectl apply -f infrastructure/k8s/namespace.yaml`, then provision the `financial-database` Secret in that namespace through the cluster's secret-management process. For example, create a mode-600 environment file outside the repository containing `database`, `username`, `password`, and `database-url` entries, then apply it with `kubectl create secret generic financial-database --namespace finance --from-env-file=/secure/path/financial-database.env`. Add these Jenkins credentials:
 
 - `dockerhub-credentials`: Docker Hub username and token.
-- `kubernetes-kubeconfig`: a Jenkins Secret file containing a kubeconfig with permission to create the `finance` namespace and manage its resources.
+- `kubernetes-kubeconfig`: a Jenkins Secret file containing a kubeconfig with permission to read the required Secrets and manage workloads/services/autoscaling in the `finance` namespace. Namespace creation is a one-time administrator task, not performed by the Jenkins deployment identity.
 
-The database Secret must contain `database`, `username`, `password`, and `database-url`; the URL must use the same credentials and resolve PostgreSQL at `postgres.finance.svc.cluster.local:5432`. Do not put secret values in Git or Jenkins command-line arguments. The `financial-data-provider` Secret is optional; when present it must contain `api-key` with a BharatStock API key. Keep provider keys and database credentials in Kubernetes Secrets or an external secret manager.
+The database Secret must contain `database`, `username`, `password`, and `database-url`; the URL must use the same credentials and resolve PostgreSQL at `postgres.finance.svc.cluster.local:5432`. Do not put secret values in Git, Jenkins command-line arguments, or terminal recordings. The `financial-data-provider` Secret is optional; when present it must contain `api-key` with a BharatStock API key. Keep provider keys and database credentials in Kubernetes Secrets or an external secret manager.
 
 To run the same deployment manually from a machine with cluster access:
 
@@ -58,9 +71,9 @@ pip install -r infrastructure/ansible/requirements.txt
 ansible-galaxy collection install -r infrastructure/ansible/requirements.yml
 export KUBECONFIG=/path/to/cluster-kubeconfig
 ansible-playbook -i infrastructure/ansible/inventory.ini infrastructure/ansible/deploy.yml \
-  --extra-vars "app_image=<dockerhub-user>/investment-research:git-<12-character-commit>"
+  --extra-vars "app_image=<dockerhub-user>/investment-research:git-<12-character-commit> create_namespace=false"
 ```
 
-The image tag must correspond to an image already pushed to Docker Hub. To view the application locally, use `kubectl port-forward --namespace finance service/investment-research 3000:80` and open `http://localhost:3000`. End-to-end behavior still needs to be exercised with the actual Jenkins credentials and target cluster; local tests and manifest checks cannot verify cluster access, storage provisioning, or live provider credentials.
+The image tag must correspond to an image already pushed to Docker Hub. To let Ansible create the namespace on a clean cluster, use `create_namespace=true` and a kubeconfig with cluster-scoped namespace permissions, then provision the database Secret before deploying the workloads. To view the application locally, use `kubectl port-forward --namespace finance service/investment-research 3000:80` and open `http://localhost:3000`. End-to-end behavior still needs to be exercised with the actual Jenkins credentials and target cluster; local tests and manifest checks cannot verify cluster access, storage provisioning, or live provider credentials.
 
-Local Compose exposes HTTP and disables Elasticsearch security for development; do not expose it to an untrusted network. Production deployments require TLS, secured services, proper secrets and access controls. Consult [BharatStock's API reference](https://bharatstockapi.com/reference) and [key setup guide](https://bharatstockapi.com/learn/free-indian-stock-market-api-key-first-call).
+Local Compose exposes HTTP and disables Elasticsearch security for development; do not expose it to an untrusted network. Kubernetes HPA requires Metrics Server, and PostgreSQL requires a working persistent-volume provisioner. The Deployment currently expects a publicly pullable Docker Hub image. This repository configures the delivery path but cannot include Jenkins credentials, a running cluster, or deployment evidence; verify those with your target environment before presenting the workflow as live. Production deployments require TLS, secured services, proper secrets and access controls. Consult [BharatStock's API reference](https://bharatstockapi.com/reference) and [key setup guide](https://bharatstockapi.com/learn/free-indian-stock-market-api-key-first-call).

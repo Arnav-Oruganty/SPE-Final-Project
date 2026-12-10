@@ -1,6 +1,10 @@
 filebeat.inputs:
-  - type: container
-    paths: ["/var/lib/docker/containers/*/*.log"]
-    processors: [{ add_docker_metadata: ~ }]
+  - type: filestream
+    id: research-app-json
+    paths: ["/var/log/investment-research/*.ndjson"]
+    parsers:
+      - ndjson:
+          target: ""
+          add_error_key: true
 output.logstash:
   hosts: ["logstash:5044"]

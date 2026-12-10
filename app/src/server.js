@@ -3,11 +3,13 @@ const path = require('path');
 const { randomUUID } = require('node:crypto');
 const { calculateMetrics } = require('./analytics');
 const { BharatStockProvider } = require('./providers/bharatStock');
+const { createLogger } = require('./logger');
 const { Pool } = require('pg');
 const { createFinancialRepository, PersistenceError } = require('./persistence/financialRepository');
 
 const app = express();
 const port = process.env.PORT || 3000;
+const logger = createLogger();
 const dataProvider = process.env.BHARATSTOCK_API_KEY
   ? new BharatStockProvider(process.env.BHARATSTOCK_API_KEY)
   : null;
@@ -22,7 +24,7 @@ app.use((req, res, next) => {
 app.use((req, res, next) => {
   const startedAt = Date.now();
   res.on('finish', () => {
-    console.log(JSON.stringify({
+    logger.info({
       level: res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
       timestamp: new Date().toISOString(),
       service: 'research-api',
@@ -32,7 +34,7 @@ app.use((req, res, next) => {
       path: req.path,
       statusCode: res.statusCode,
       durationMs: Date.now() - startedAt
-    }));
+    });
   });
   next();
 });
@@ -53,7 +55,7 @@ function enriched(company, requestId) {
   const metrics = calculateMetrics(company.financials, company.market, company.identity.sector);
   const unavailable = unavailableMetrics(metrics, company.identity.sector);
   if (unavailable.length) {
-    console.warn(JSON.stringify({
+    logger.warn({
       level: 'warn',
       timestamp: new Date().toISOString(),
       service: 'research-api',
@@ -62,7 +64,7 @@ function enriched(company, requestId) {
       ticker: company.identity.ticker,
       reportingPeriod: company.dataContext.reportingPeriod,
       unavailableMetrics: unavailable
-    }));
+    });
   }
   return {
     ...company,
@@ -72,7 +74,7 @@ function enriched(company, requestId) {
 
 function providerFailure(res, error, requestId) {
   const message = error instanceof Error ? error.message : 'Unexpected provider error';
-  console.error(JSON.stringify({
+  logger.error({
     level: 'error',
     timestamp: new Date().toISOString(),
     service: 'research-api',
@@ -83,20 +85,20 @@ function providerFailure(res, error, requestId) {
     attempts: Number.isInteger(error?.attempts) ? error.attempts : 1,
     ...(Number.isInteger(error?.statusCode) ? { statusCode: error.statusCode } : {}),
     message
-  }));
+  });
   return res.status(502).json({ error: 'Financial data provider request failed', details: message });
 }
 
 function persistenceFailure(res, error, requestId) {
   const message = error instanceof Error ? error.message : 'Unexpected financial data store error';
-  console.error(JSON.stringify({
+  logger.error({
     level: 'error',
     timestamp: new Date().toISOString(),
     service: 'research-api',
     event: 'financial_data_store_failure',
     requestId,
     message
-  }));
+  });
   return res.status(503).json({ error: 'Financial data store request failed', details: message });
 }
 
@@ -115,7 +117,7 @@ async function resolveCompany(ticker, requestId) {
   try {
     resolved = await provider.getCompany(ticker);
   } catch (error) {
-    console.error(JSON.stringify({
+    logger.error({
       level: 'error',
       timestamp: new Date().toISOString(),
       service: 'research-api',
@@ -126,11 +128,11 @@ async function resolveCompany(ticker, requestId) {
       errorCode: error?.code || 'PROVIDER_ERROR',
       retryable: Boolean(error?.retryable),
       attempts: Number.isInteger(error?.attempts) ? error.attempts : 1
-    }));
+    });
     throw error;
   }
   if (repository) await repository.saveCompany(resolved);
-  console.log(JSON.stringify({
+  logger.info({
     level: 'info',
     timestamp: new Date().toISOString(),
     service: 'research-api',
@@ -139,7 +141,7 @@ async function resolveCompany(ticker, requestId) {
     ticker,
     durationMs: Date.now() - startedAt,
     annualPeriodCount: Array.isArray(resolved.history) ? resolved.history.length : 1
-  }));
+  });
   return resolved;
 }
 
@@ -153,8 +155,7 @@ app.get('/health', (_req, res) => res.json({
 app.get('/readyz', async (req, res) => {
   const repository = app.locals.financialRepository;
   try {
-    // A process without persistence is intentionally ready: it serves the documented
-    // deterministic fixture (or provider-backed data) without a database dependency.
+    // Persistence is optional; the provider is checked when a company is requested.
     if (repository?.checkHealth) await repository.checkHealth();
     return res.json({
       status: 'ready',
@@ -162,14 +163,14 @@ app.get('/readyz', async (req, res) => {
       providerConfigured: Boolean(app.locals.dataProvider)
     });
   } catch (error) {
-    console.error(JSON.stringify({
+    logger.error({
       level: 'error',
       timestamp: new Date().toISOString(),
       service: 'research-api',
       event: 'readiness_check_failure',
       requestId: req.requestId,
       errorCode: error?.code || 'READINESS_ERROR'
-    }));
+    });
     return res.status(503).json({
       status: 'not_ready',
       error: 'Financial data store is unavailable'
@@ -187,14 +188,14 @@ app.get('/api/search', async (req, res) => {
 
   try {
     const results = await provider.searchCompanies(query);
-    console.log(JSON.stringify({
+    logger.info({
       level: 'info',
       timestamp: new Date().toISOString(),
       service: 'research-api',
       event: 'provider_search_success',
       requestId: req.requestId,
       resultCount: results.length
-    }));
+    });
     return res.json(results);
   } catch (error) {
     return providerFailure(res, error, req.requestId);
@@ -262,20 +263,20 @@ if (require.main === module) {
       }
     }
 
-    app.listen(port, () => console.log(JSON.stringify({
+    app.listen(port, () => logger.info({
       level: 'info',
       message: 'Research API started',
       port,
       persistenceEnabled: Boolean(app.locals.financialRepository)
-    })));
+    }));
   }
 
   start().catch((error) => {
-    console.error(JSON.stringify({
+    logger.error({
       level: 'error',
       message: 'Research API startup failed',
       details: error.message
-    }));
+    });
     process.exitCode = 1;
   });
 }

@@ -18,6 +18,8 @@ services:
       PORT: 3000
       BHARATSTOCK_API_KEY: ${BHARATSTOCK_API_KEY:-}
       DATABASE_URL: ${DATABASE_URL:-postgresql://finance:local-development-only@postgres:5432/finance}
+      APPLICATION_LOG_FILE: /var/log/investment-research/app.ndjson
+    volumes: ["application-logs:/var/log/investment-research"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,13 +63,12 @@ services:
     depends_on: [elasticsearch]
   filebeat:
     image: docker.elastic.co/beats/filebeat:8.15.2
-    user: root
     command: ["--strict.perms=false"]
     volumes:
       - "./infrastructure/elk/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro"
-      - "/var/lib/docker/containers:/var/lib/docker/containers:ro"
-      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "application-logs:/var/log/investment-research:ro"
     depends_on: [logstash]
 
 volumes:
   postgres-data:
+  application-logs:
