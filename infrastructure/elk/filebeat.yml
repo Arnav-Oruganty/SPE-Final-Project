@@ -4,7 +4,10 @@ filebeat.inputs:
     paths: ["/var/log/investment-research/*.ndjson"]
     parsers:
       - ndjson:
-          target: ""
+          target: application
           add_error_key: true
+processors:
+  - drop_fields:
+      fields: ["event", "service"]
 output.logstash:
   hosts: ["logstash:5044"]

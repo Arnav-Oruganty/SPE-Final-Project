@@ -36,6 +36,29 @@ metadata: { name: logstash-pipeline, namespace: finance }
 data:
   logstash.conf: |
     input { beats { port => 5044 } }
+    filter {
+      if [application] {
+        mutate {
+          rename => {
+            "[application][level]" => "level"
+            "[application][timestamp]" => "timestamp"
+            "[application][requestId]" => "requestId"
+            "[application][method]" => "method"
+            "[application][path]" => "path"
+            "[application][statusCode]" => "statusCode"
+            "[application][durationMs]" => "durationMs"
+            "[application][ticker]" => "ticker"
+            "[application][reportingPeriod]" => "reportingPeriod"
+            "[application][unavailableMetrics]" => "unavailableMetrics"
+            "[application][errorCode]" => "errorCode"
+            "[application][retryable]" => "retryable"
+            "[application][attempts]" => "attempts"
+            "[application][resultCount]" => "resultCount"
+            "[application][annualPeriodCount]" => "annualPeriodCount"
+          }
+        }
+      }
+    }
     output { elasticsearch { hosts => ["http://elasticsearch.finance.svc.cluster.local:9200"] index => "investment-research-%{+YYYY.MM.dd}" } }
 ---
 apiVersion: v1
@@ -108,16 +131,19 @@ data:
       - type: filestream
         id: k8s-research-app
         paths:
-          - /var/log/containers/*investment-research*.log
+          - /var/log/pods/finance_investment-research-*/*/*.log
         parsers:
           - container:
               stream: all
               format: auto
           - ndjson:
-              target: ""
+              target: application
               add_error_key: true
     output.logstash:
       hosts: ["logstash.finance.svc.cluster.local:5044"]
+    processors:
+      - drop_fields:
+          fields: ["event", "service"]
 ---
 apiVersion: apps/v1
 kind: DaemonSet
@@ -135,7 +161,6 @@ spec:
             runAsUser: 0
           volumeMounts:
             - { name: config, mountPath: /etc/filebeat/filebeat.yml, subPath: filebeat.yml, readOnly: true }
-            - { name: varlogcontainers, mountPath: /var/log/containers, readOnly: true }
             - { name: varlogpods, mountPath: /var/log/pods, readOnly: true }
             - { name: filebeat-data, mountPath: /usr/share/filebeat/data }
           resources:
@@ -144,8 +169,6 @@ spec:
       volumes:
         - name: config
           configMap: { name: filebeat-config }
-        - name: varlogcontainers
-          hostPath: { path: /var/log/containers }
         - name: varlogpods
           hostPath: { path: /var/log/pods }
         - name: filebeat-data
