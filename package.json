@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node app/src/server.js",
     "dev": "node --watch app/src/server.js",
-    "test": "node --test app/tests/*.test.js"
+    "test": "node --test app/tests/*.test.js",
+    "demo:preflight": "bash scripts/demo-preflight.sh"
   },
   "dependencies": {
     "express": "^4.21.2",

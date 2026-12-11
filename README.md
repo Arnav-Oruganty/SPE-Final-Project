@@ -49,6 +49,15 @@ The project demonstrates the required software-production workflow:
 
 For a concise course demonstration, show a passing test run, the Jenkins stages for a pushed commit, the new commit-tagged Docker image, the Kubernetes Deployment rollout and ready pods, the refreshed app, and the Kibana dashboard with the correlated HTTP request logs. Do not use a real provider key in screenshots or terminal recordings.
 
+To verify the webhook-independent Kubernetes and observability portions before presenting, run `npm run demo:preflight` with `kubectl` pointed at the deployed cluster. It checks application and database readiness, confirms HTTP request events are indexed, and verifies that the Kibana dashboard is imported. It does not deploy resources or call the financial-data provider; its smoke requests do generate application log events. Then port-forward the app and Kibana in separate terminals:
+
+```sh
+kubectl port-forward --namespace finance service/investment-research 3000:80
+kubectl port-forward --namespace finance service/kibana 5601:5601
+```
+
+Open http://localhost:3000 for the app and http://localhost:5601/app/dashboards#/view/financial-research-operations for the operations dashboard. The Jenkins push-trigger and image-publishing portions still require the repository webhook and Jenkins credentials.
+
 ## Kubernetes deployment with Ansible and Jenkins
 
 Jenkins runs tests and deployment configuration checks on every branch. On `main`, it builds and pushes an image tagged with the 12-character source commit, invokes the Ansible playbook with that exact image, waits for the rollout, and checks `/readyz` through the in-cluster Service. If rollout or smoke verification fails, Jenkins restores the previously deployed image when one exists. Feature branches do not access the cluster.
