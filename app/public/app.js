@@ -34,10 +34,20 @@ async function init() {
       render();
     };
     document.querySelector('#add-compare').onclick = () => {
-      if (current && !selected.some((company) => company.identity.ticker === current.identity.ticker)) {
+      const message = document.querySelector('#search-message');
+      if (!current) {
+        message.textContent = 'Search and load a company first before adding to comparison.';
+        return;
+      }
+      const alreadyAdded = selected.some((company) => company.identity.ticker === current.identity.ticker);
+      if (!alreadyAdded) {
         selected.push(current);
       }
       compare();
+      message.textContent = alreadyAdded
+        ? `${current.identity.name} is already in comparison (${selected.length} selected).`
+        : `Added ${current.identity.name} to comparison (${selected.length} selected).`;
+      document.querySelector('.comparison').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     };
     document.querySelector('#search-company').onclick = searchCompanies;
     document.querySelector('#company-search').onkeydown = (event) => {
@@ -95,10 +105,11 @@ async function searchCompanies() {
 
 async function loadCompany(ticker) {
   const message = document.querySelector('#search-message');
+  message.textContent = `Loading ${ticker}...`;
   try {
     const response = await fetch(`/api/companies/${encodeURIComponent(ticker)}`);
     const company = await response.json();
-    if (!response.ok) throw new Error(company.error || `Company request failed (${response.status})`);
+    if (!response.ok) throw new Error(company.details || company.error || `Company request failed (${response.status})`);
 
     const select = document.querySelector('#company');
     let option = [...select.options].find((item) => item.value === ticker);
@@ -169,6 +180,15 @@ function render() {
     : '<p class="empty">No applicable profitability metrics are available.</p>';
 
   renderTrends(company);
+  updateCompareButton();
+}
+
+function updateCompareButton() {
+  const button = document.querySelector('#add-compare');
+  if (!button) return;
+  const inComparison = current && selected.some((company) => company.identity.ticker === current.identity.ticker);
+  const countSuffix = selected.length ? ` (${selected.length})` : '';
+  button.textContent = inComparison ? `✓ In comparison${countSuffix}` : `+ Add to comparison${countSuffix}`;
 }
 
 function renderTrends(company) {
@@ -210,6 +230,7 @@ function compare() {
   const empty = document.querySelector('#comparison-empty');
   const table = document.querySelector('#comparison-table');
   empty.style.display = selected.length ? 'none' : 'block';
+  updateCompareButton();
   if (!selected.length) {
     table.innerHTML = '';
     return;
