@@ -1,8 +1,13 @@
 let companies = [];
 let current;
 let selected = [];
+let portfolioHoldings = [];
+let screenCriteria = null;
+let portfolioMessage = '';
+let portfolioMessageIsError = false;
 
 const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+const portfolio = window.FinScopePortfolio;
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
   '&': '&amp;',
   '<': '&lt;',
@@ -15,6 +20,9 @@ const money = (value) => isFiniteNumber(value)
   : 'N/A';
 const pct = (value) => isFiniteNumber(value) ? `${value.toFixed(1)}%` : 'N/A';
 const ratio = (value) => isFiniteNumber(value) ? `${value}×` : 'N/A';
+const rupees = (value) => isFiniteNumber(value)
+  ? `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+  : 'N/A';
 
 async function init() {
   const error = document.querySelector('#app-error');
@@ -24,14 +32,24 @@ async function init() {
     companies = await response.json();
     if (!Array.isArray(companies)) throw new Error('Invalid company list');
 
+    try {
+      portfolioHoldings = portfolio.loadPortfolio(window.localStorage);
+    } catch (storageError) {
+      portfolioMessage = storageError.message;
+      portfolioMessageIsError = true;
+      portfolioHoldings = [];
+    }
+    for (const holding of portfolioHoldings) {
+      if (!companies.some((company) => company.identity.ticker === holding.ticker)) {
+        companies.push(holding.company);
+      }
+    }
+
     const select = document.querySelector('#company');
-    select.innerHTML = companies
-      .map((company) => `<option value="${escapeHtml(company.identity.ticker)}">${escapeHtml(company.identity.name)} (${escapeHtml(company.identity.ticker)})</option>`)
-      .join('');
-    document.querySelector('#company-count').textContent = String(companies.length).padStart(2, '0');
+    syncCompanyControls();
     select.onchange = () => {
       current = companies.find((company) => company.identity.ticker === select.value);
-      render();
+      if (current) render();
     };
     document.querySelector('#add-compare').onclick = () => {
       const message = document.querySelector('#search-message');
@@ -57,10 +75,19 @@ async function init() {
       selected = [];
       compare();
     };
+    document.querySelector('#portfolio-form').addEventListener('submit', addHolding);
+    document.querySelector('#portfolio-table').addEventListener('click', handlePortfolioAction);
+    document.querySelector('#clear-portfolio').addEventListener('click', clearHoldings);
+    document.querySelector('#screener-form').addEventListener('submit', applyScreen);
+    document.querySelector('#clear-screener').addEventListener('click', clearScreen);
+    document.querySelector('#screener-results').addEventListener('click', reviewScreenMatch);
     current = companies[0];
+    syncCompanyControls();
     if (current) render();
     else document.querySelector('#search-message').textContent = 'Search for an Indian listed company to begin.';
     compare();
+    renderPortfolio();
+    renderScreener();
   } catch (requestError) {
     error.hidden = false;
     error.textContent = 'Could not load company data. Check that the research API is running, then refresh.';
@@ -111,17 +138,18 @@ async function loadCompany(ticker) {
     const company = await response.json();
     if (!response.ok) throw new Error(company.details || company.error || `Company request failed (${response.status})`);
 
-    const select = document.querySelector('#company');
-    let option = [...select.options].find((item) => item.value === ticker);
-    if (!option) {
+    const companyIndex = companies.findIndex((item) => item.identity.ticker === ticker);
+    if (companyIndex < 0) {
       companies.push(company);
-      option = new Option(`${company.identity.name} (${ticker})`, ticker);
-      select.add(option);
-      document.querySelector('#company-count').textContent = String(companies.length).padStart(2, '0');
+    } else {
+      companies[companyIndex] = company;
     }
     current = company;
-    select.value = ticker;
+    syncCompanyControls();
+    document.querySelector('#company').value = ticker;
+    document.querySelector('#portfolio-company').value = ticker;
     render();
+    renderScreener();
     message.textContent = `${company.identity.name} loaded.`;
   } catch (requestError) {
     message.textContent = 'Could not load this company. Check the API key, quota and annual statement availability.';
@@ -224,6 +252,239 @@ function renderTrends(company) {
     + '</article>'
   )).join('');
   note.textContent = 'Bars are scaled independently by metric. Values are in INR crores; missing fields are shown as N/A.';
+}
+
+function syncCompanyControls() {
+  const options = companies.map((company) => (
+    `<option value="${escapeHtml(company.identity.ticker)}">${escapeHtml(company.identity.name)} (${escapeHtml(company.identity.ticker)})</option>`
+  )).join('');
+  const placeholder = '<option value="">Search and load a company first</option>';
+  const selectedTicker = current?.identity.ticker || companies[0]?.identity.ticker || '';
+  const companySelect = document.querySelector('#company');
+  const portfolioSelect = document.querySelector('#portfolio-company');
+  companySelect.innerHTML = options || placeholder;
+  portfolioSelect.innerHTML = options || placeholder;
+  companySelect.value = selectedTicker;
+  portfolioSelect.value = selectedTicker;
+  document.querySelector('#company-count').textContent = String(companies.length).padStart(2, '0');
+}
+
+function setPortfolioMessage(message, isError = false) {
+  portfolioMessage = message;
+  portfolioMessageIsError = isError;
+  const status = document.querySelector('#portfolio-message');
+  status.textContent = message;
+  status.classList.toggle('status-error', isError);
+}
+
+function addHolding(event) {
+  event.preventDefault();
+  const ticker = document.querySelector('#portfolio-company').value;
+  const company = companies.find((item) => item.identity.ticker === ticker);
+  if (!company) {
+    setPortfolioMessage('Search for and load a company before adding it.', true);
+    return;
+  }
+
+  try {
+    const updated = portfolio.upsertHolding(
+      portfolioHoldings,
+      company,
+      document.querySelector('#holding-quantity').value,
+      document.querySelector('#holding-cost').value
+    );
+    portfolio.savePortfolio(window.localStorage, updated.holdings);
+    portfolioHoldings = updated.holdings;
+    setPortfolioMessage(
+      updated.replaced
+        ? `${company.identity.ticker} holding updated and saved in this browser.`
+        : `${company.identity.ticker} added to the portfolio saved in this browser.`
+    );
+    renderPortfolio();
+  } catch (error) {
+    setPortfolioMessage(error.message || 'Unable to save this holding in browser storage.', true);
+  }
+}
+
+function clearHoldings() {
+  if (!window.confirm('Clear all portfolio holdings saved in this browser?')) return;
+  try {
+    portfolio.clearPortfolio(window.localStorage);
+    portfolioHoldings = [];
+    setPortfolioMessage('Browser-local portfolio cleared.');
+    renderPortfolio();
+  } catch (error) {
+    setPortfolioMessage(error.message || 'Unable to clear the browser-local portfolio.', true);
+  }
+}
+
+function handlePortfolioAction(event) {
+  const button = event.target.closest('button[data-remove-ticker], button[data-review-ticker]');
+  if (!button) return;
+
+  if (button.dataset.removeTicker) {
+    try {
+      const next = portfolio.removeHolding(portfolioHoldings, button.dataset.removeTicker);
+      portfolio.savePortfolio(window.localStorage, next);
+      portfolioHoldings = next;
+      setPortfolioMessage(`${button.dataset.removeTicker} removed from this browser's portfolio.`);
+      renderPortfolio();
+    } catch (error) {
+      setPortfolioMessage(error.message || 'Unable to update the browser-local portfolio.', true);
+    }
+    return;
+  }
+
+  const holding = portfolioHoldings.find((item) => item.ticker === button.dataset.reviewTicker);
+  if (!holding) return;
+  selectCompany(holding.company);
+  document.querySelector('#company-head').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function selectCompany(company) {
+  current = company;
+  document.querySelector('#company').value = company.identity.ticker;
+  document.querySelector('#portfolio-company').value = company.identity.ticker;
+  render();
+}
+
+function applyScreen(event) {
+  event.preventDefault();
+  screenCriteria = {
+    sector: document.querySelector('#screen-sector').value.trim(),
+    minRevenueGrowth: document.querySelector('#screen-growth').value,
+    minReturnOnEquity: document.querySelector('#screen-roe').value,
+    maxPeRatio: document.querySelector('#screen-pe').value
+  };
+  renderScreener();
+}
+
+function clearScreen() {
+  document.querySelector('#screener-form').reset();
+  screenCriteria = null;
+  renderScreener();
+}
+
+function reviewScreenMatch(event) {
+  const button = event.target.closest('button[data-review-ticker]');
+  if (!button) return;
+  const company = companies.find((item) => item.identity.ticker === button.dataset.reviewTicker);
+  if (!company) return;
+  selectCompany(company);
+  document.querySelector('#company-head').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderScreener() {
+  const message = document.querySelector('#screener-message');
+  const results = document.querySelector('#screener-results');
+  results.innerHTML = '';
+  if (!screenCriteria) {
+    message.textContent = companies.length
+      ? 'Enter at least one requirement to screen the companies loaded in this browser session.'
+      : 'Search and load companies before screening.';
+    return;
+  }
+
+  try {
+    const matches = portfolio.screenCompanies(companies, screenCriteria);
+    message.textContent = `${matches.length} of ${companies.length} loaded companies match all entered requirements. Results are not ranked or investment advice.`;
+    results.innerHTML = matches.map((company) => (
+      `<article class="screen-result"><h3>${escapeHtml(company.identity.name)}</h3>`
+      + `<p>${escapeHtml(company.identity.ticker)} · ${escapeHtml(company.identity.sector || 'Sector unavailable')}</p>`
+      + `<p>Revenue growth: ${pct(company.metrics.growth.revenueGrowth)} · ROE: ${pct(company.metrics.profitability.returnOnEquity)}</p>`
+      + `<p>P/E: ${ratio(company.metrics.valuation.peRatio)}</p>`
+      + `<button type="button" data-review-ticker="${escapeHtml(company.identity.ticker)}">Review fundamentals</button></article>`
+    )).join('');
+  } catch (error) {
+    message.textContent = error.message || 'Unable to screen the loaded companies.';
+  }
+}
+
+function renderPortfolio() {
+  const summaryNode = document.querySelector('#portfolio-summary');
+  const chart = document.querySelector('#portfolio-chart');
+  const table = document.querySelector('#portfolio-table');
+  const status = document.querySelector('#portfolio-message');
+
+  if (!portfolioMessage) {
+    const defaultMessage = portfolioHoldings.length
+      ? `${portfolioHoldings.length} holding${portfolioHoldings.length === 1 ? '' : 's'} saved only in this browser.`
+      : 'No holdings yet. Load a company and enter your shares and average purchase price.';
+    status.textContent = defaultMessage;
+    status.classList.remove('status-error');
+  } else {
+    status.textContent = portfolioMessage;
+    status.classList.toggle('status-error', portfolioMessageIsError);
+  }
+
+  if (!portfolioHoldings.length) {
+    summaryNode.innerHTML = '';
+    chart.innerHTML = '<p class="portfolio-empty">Allocation appears after you add a holding.</p>';
+    table.innerHTML = '<tbody><tr><td class="portfolio-empty" colspan="10">Your portfolio is empty.</td></tr></tbody>';
+    return;
+  }
+
+  let summary;
+  try {
+    summary = portfolio.summarizePortfolio(portfolioHoldings);
+  } catch (error) {
+    setPortfolioMessage(error.message || 'Unable to calculate this portfolio.', true);
+    summaryNode.innerHTML = '';
+    chart.innerHTML = '';
+    table.innerHTML = '';
+    return;
+  }
+
+  const quotedLabel = `${summary.quotedCount} of ${summary.items.length} holdings have a usable latest quote`;
+  summaryNode.innerHTML = [
+    ['Market value (quoted holdings)', summary.quotedCount ? rupees(summary.totalMarketValue) : 'N/A', quotedLabel],
+    ['Cost basis (quoted holdings)', summary.quotedCount ? rupees(summary.quotedCostBasis) : 'N/A', 'Quantity × entered average cost'],
+    ['Unrealized gain/loss (quoted holdings)', summary.quotedCount ? signedRupees(summary.totalUnrealizedGainLoss) : 'N/A', summary.totalReturnPercent === null ? 'Return unavailable' : signedPercent(summary.totalReturnPercent)],
+    ['Holdings', String(summary.items.length), 'Saved in this browser only']
+  ].map(([label, value, note]) => (
+    `<article class="portfolio-stat"><span>${escapeHtml(label)}</span><strong>${value}</strong><small>${escapeHtml(note)}</small></article>`
+  )).join('');
+
+  const pricedItems = summary.items.filter((item) => item.allocationPercent !== null);
+  chart.innerHTML = pricedItems.length
+    ? pricedItems.map((item) => (
+      `<div class="allocation-row" role="listitem"><span>${escapeHtml(item.ticker)}</span>`
+      + `<div class="allocation-track" aria-hidden="true"><div class="allocation-fill" style="width:${Math.max(0, Math.min(item.allocationPercent, 100))}%"></div></div>`
+      + `<span class="allocation-value">${item.allocationPercent.toFixed(1)}% · ${rupees(item.currentValue)}</span></div>`
+    )).join('')
+    : '<p class="portfolio-empty">No positive latest quotes are available for the current holdings.</p>';
+
+  table.className = 'portfolio-table';
+  table.innerHTML = `<thead><tr><th>Company</th><th>Shares</th><th>Avg cost/share</th><th>Latest quote</th><th>Market value</th><th>Unrealized P/L</th><th>Revenue growth</th><th>ROE</th><th>P/E</th><th>Actions</th></tr></thead><tbody>${summary.items.map((item) => {
+    const quoteDate = item.company.market.priceAsOf
+      ? `<small>${escapeHtml(item.company.market.priceAsOf)}</small>`
+      : '<small>Date unavailable</small>';
+    const quote = item.price === null
+      ? 'N/A'
+      : `${rupees(item.price)}${quoteDate}`;
+    const gainLoss = item.gainLoss === null
+      ? 'N/A'
+      : `<span class="${item.gainLoss >= 0 ? 'gain-positive' : 'gain-negative'}">${signedRupees(item.gainLoss)} (${signedPercent(item.gainLossPercent)})</span>`;
+    return `<tr><td><b>${escapeHtml(item.name)}</b><small>${escapeHtml(item.ticker)} · ${escapeHtml(item.company.identity.sector || 'Sector unavailable')}</small></td>`
+      + `<td>${item.quantity.toLocaleString('en-IN', { maximumFractionDigits: 4 })}</td><td>${rupees(item.averageCost)}</td>`
+      + `<td>${quote}</td><td>${rupees(item.currentValue)}</td><td>${gainLoss}</td>`
+      + `<td>${pct(item.company.metrics.growth.revenueGrowth)}</td><td>${pct(item.company.metrics.profitability.returnOnEquity)}</td>`
+      + `<td>${ratio(item.company.metrics.valuation.peRatio)}</td>`
+      + `<td class="holding-actions"><button type="button" class="holding-action" data-review-ticker="${escapeHtml(item.ticker)}">View fundamentals</button>`
+      + `<button type="button" class="holding-action danger" data-remove-ticker="${escapeHtml(item.ticker)}">Remove</button></td></tr>`;
+  }).join('')}</tbody>`;
+}
+
+function signedRupees(value) {
+  if (!isFiniteNumber(value)) return 'N/A';
+  const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+  return `${sign}₹${Math.abs(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+}
+
+function signedPercent(value) {
+  if (!isFiniteNumber(value)) return 'N/A';
+  const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+  return `${sign}${Math.abs(value).toFixed(1)}%`;
 }
 
 function compare() {

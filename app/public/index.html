@@ -5,9 +5,10 @@
   <title>FinScope | Investment Research</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dashboard-enhancements.css">
 </head>
 <body>
-  <header><div class="brand"><span class="mark">↗</span><span>FinScope</span></div><nav>Research <span>Compare</span><span>Methodology</span></nav><div class="live"><i></i> Indian market data</div></header>
+  <header><div class="brand"><span class="mark">↗</span><span>FinScope</span></div><nav><a href="#research">Research</a><a href="#screener">Screener</a><a href="#portfolio">Portfolio</a><a href="#comparison">Compare</a></nav><div class="live"><i></i> Indian market data</div></header>
   <main>
     <section class="hero"><div><p class="eyebrow">INVESTMENT RESEARCH, SIMPLIFIED</p><h1>See the business<br><em>behind the ticker.</em></h1><p class="sub">Standardized financial statements, transparent metrics, and fast comparisons — in one focused workspace.</p></div><div class="hero-stat"><span>COMPANIES LOADED</span><strong id="company-count">00</strong><small>companies • annual data</small></div></section>
+    <span id="research"></span>
     <section class="toolbar"><div><label for="company">ANALYZE COMPANY</label><select id="company"></select></div><div class="period"><label>REPORTING PERIOD</label><b id="period-value"></b><small id="period-details"></small></div><button id="add-compare">+ Add to comparison</button></section>
     <section class="search-panel" aria-label="Company search">
       <label for="company-search">FIND A COMPANY OR TICKER</label>
@@ -21,7 +22,35 @@
     <section class="grid"><article class="panel metrics"><div class="panel-head"><div><p class="eyebrow">FINANCIAL HEALTH</p><h2>Core metrics</h2></div><span class="tag">Calculated</span></div><div id="metric-table"></div></article>
     <article class="panel"><div class="panel-head"><div><p class="eyebrow">PERFORMANCE</p><h2>Profitability profile</h2></div></div><div class="bars" id="bars"></div><p class="note">Margins are derived from the latest normalized annual statements.</p></article></section>
     <section class="panel trends"><div class="panel-head"><div><p class="eyebrow">HISTORICAL PERFORMANCE</p><h2>Revenue and earnings trend</h2></div></div><div id="trend-chart" role="list" aria-label="Annual revenue and net income"></div><p class="note" id="trend-note"></p></section>
-    <section class="panel comparison"><div class="panel-head"><div><p class="eyebrow">SIDE-BY-SIDE RESEARCH</p><h2>Company comparison</h2></div><button class="plain" id="reset">Clear selection</button></div><div id="comparison-empty" class="empty">Add companies to compare metrics using identical calculation definitions.</div><div class="table-wrap"><table id="comparison-table"></table></div></section>
+    <section class="panel screener" id="screener">
+      <div class="panel-head"><div><p class="eyebrow">REQUIREMENT-BASED RESEARCH</p><h2>Screen loaded companies</h2></div><span class="tag">Transparent filters</span></div>
+      <p class="note">Set explicit metric requirements to find matches among companies you have loaded. This is a research screener, not personalized investment advice; missing data will not satisfy an active filter.</p>
+      <form id="screener-form" class="criteria-form">
+        <label for="screen-sector">Sector contains<input id="screen-sector" type="text" maxlength="60" placeholder="e.g. Banking"></label>
+        <label for="screen-growth">Minimum revenue growth (%)<input id="screen-growth" type="number" step="any" placeholder="Any"></label>
+        <label for="screen-roe">Minimum ROE (%)<input id="screen-roe" type="number" step="any" placeholder="Any"></label>
+        <label for="screen-pe">Maximum P/E (x)<input id="screen-pe" type="number" min="0.01" step="any" placeholder="Any"></label>
+        <div class="form-actions"><button type="submit">Find matches</button><button type="button" class="plain" id="clear-screener">Clear filters</button></div>
+      </form>
+      <p id="screener-message" class="status-message" role="status">Search and load companies before screening.</p>
+      <div id="screener-results" class="screener-results"></div>
+    </section>
+    <section class="panel portfolio" id="portfolio">
+      <div class="panel-head"><div><p class="eyebrow">PERSONAL, BROWSER-LOCAL TRACKING</p><h2>Your portfolio</h2></div><button type="button" class="plain danger" id="clear-portfolio">Clear portfolio</button></div>
+      <p class="note">Holdings stay in this browser only; there are no accounts or cloud sync. Screening filters apply to this session and are not saved. Current value uses the provider's latest available quote, not a live feed. Enter your total shares and average purchase price; saving an existing ticker replaces its saved values. Indicative gain/loss excludes fees, taxes, dividends, and cash flows.</p>
+      <form id="portfolio-form" class="holding-form">
+        <label for="portfolio-company">Loaded company<select id="portfolio-company" required></select></label>
+        <label for="holding-quantity">Shares held<input id="holding-quantity" type="number" min="0.000001" step="any" required></label>
+        <label for="holding-cost">Average purchase price (₹/share)<input id="holding-cost" type="number" min="0.000001" step="any" required></label>
+        <button type="submit">Add or update holding</button>
+      </form>
+      <p id="portfolio-message" class="status-message" role="status"></p>
+      <div id="portfolio-summary" class="portfolio-summary"></div>
+      <div class="portfolio-chart-wrap"><h3>Allocation by latest quoted value</h3><div id="portfolio-chart" role="list" aria-label="Portfolio allocation by holding"></div></div>
+      <div class="table-wrap"><table id="portfolio-table"></table></div>
+      <p class="note">Select “View fundamentals” to inspect that holding's annual revenue and net-income history above. Quote-based values are point-in-time and may be partial when a quote is unavailable.</p>
+    </section>
+    <section class="panel comparison" id="comparison"><div class="panel-head"><div><p class="eyebrow">SIDE-BY-SIDE RESEARCH</p><h2>Company comparison</h2></div><button class="plain" id="reset">Clear selection</button></div><div id="comparison-empty" class="empty">Add companies to compare metrics using identical calculation definitions.</div><div class="table-wrap"><table id="comparison-table"></table></div></section>
     <section class="disclaimer"><b>Research tool, not investment advice.</b> <span id="data-disclaimer"></span> Unavailable inputs are shown as N/A.</section>
-  </main><footer>FINSCOPE · AUTOMATED FINANCIAL RESEARCH <span>Structured data. Reproducible decisions.</span></footer><script src="/app.js"></script>
+  </main><footer>FINSCOPE · AUTOMATED FINANCIAL RESEARCH <span>Structured data. Reproducible decisions.</span></footer><script src="/portfolio.js"></script><script src="/app.js"></script>
 </body></html>

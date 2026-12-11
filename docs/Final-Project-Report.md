@@ -10,7 +10,7 @@
 
 ## 1. Executive Summary
 
-The Investment Research & Analytics Platform is a finance-domain web application for searching Indian listed companies, reviewing annual financial data, calculating selected financial metrics, and comparing companies. It retrieves data through the BharatStock API, normalizes provider fields into a common schema, and presents company information, historical trends, and comparisons in a browser dashboard. PostgreSQL can persist retrieved financial records and reuse fresh data for 24 hours.
+The Investment Research & Analytics Platform is a finance-domain web application for searching Indian listed companies, reviewing annual financial data, calculating selected financial metrics, and comparing companies. It retrieves data through the BharatStock API, normalizes provider fields into a common schema, and presents company information, historical trends, and comparisons in a browser dashboard. A browser-local portfolio tracker and transparent, requirement-based screener extend that workflow without storing holdings on the server. PostgreSQL can persist retrieved financial records and reuse fresh data for 24 hours.
 
 The application is packaged as a Docker image and is deployable with Docker Compose or Kubernetes. The repository includes GitHub Actions tests and a Jenkins pipeline, an Ansible deployment role, Kubernetes workloads, an encrypted Ansible Vault workflow, an HPA, and an ELK observability stack. The application and observability stack have been deployed and exercised in local Minikube. The current limitation is external to the application: an authorized repository administrator must configure the GitHub webhook, and Jenkins must have the required registry, cluster, and vault credentials before the full push-to-deploy path can be demonstrated.
 
@@ -26,6 +26,7 @@ The implementation objectives are to:
 - Normalize financial and market data, retaining source and reporting-period context.
 - Calculate selected profitability, liquidity, leverage, growth, and valuation metrics.
 - Display company details, available annual history, and side-by-side comparisons.
+- Track holdings locally in the browser and screen loaded companies against explicit fundamental criteria.
 - Test, containerize, deploy, and observe the application using the DevOps tools specified by the course.
 
 The implementation follows the project blueprint in [Investment_Research_Analytics_Platform_Project_Document.docx](../Investment_Research_Analytics_Platform_Project_Document.docx) and addresses the criteria in [FinalProjectGuidelinesAndEvaluationCriteria.pdf](../FinalProjectGuidelinesAndEvaluationCriteria.pdf).
@@ -77,6 +78,10 @@ The browser dashboard shows reporting-period and source context, market informat
 
 The PostgreSQL repository maintains schema migrations and stores normalized company and statement data with provenance and expiration metadata. Records are reused for 24 hours. If persistence is unavailable, the application reports an explicit readiness or data-store error; it does not silently return fabricated data.
 
+### 5.4 Local portfolio and screener
+
+The browser can save a holding's total share quantity and entered average purchase cost in local storage; saving an existing ticker replaces its saved values. It can update or remove holdings and display latest-quote value, allocation, and indicative gain/loss. Missing quotes are excluded from quoted totals rather than treated as zero. The screener applies user-entered sector, revenue-growth, ROE, and positive P/E limits to companies already loaded in the browser; it reports matches without ranking them or presenting personalized recommendations. Holdings do not sync to an account or server. Prices are the provider's latest available quote, and the feature does not model fees, taxes, dividends, cash flows, or daily portfolio history.
+
 ## 6. DevOps Implementation
 
 ### 6.1 Version control, CI, and Jenkins pipeline
@@ -114,8 +119,9 @@ The ELK stack is configured for a local/classroom environment. Elasticsearch sec
 
 | Check | Result |
 |---|---|
-| `npm test` | 22 passed; one PostgreSQL integration test was skipped because `TEST_DATABASE_URL` was not set for this standalone run. |
-| Compose-backed test run | The database-backed flow completed with all 23 tests passing in the local environment. |
+| Current `npm test` run | 28 passed; one PostgreSQL integration test was skipped because `TEST_DATABASE_URL` was not set for this standalone run. |
+| Compose-backed test run | The database-backed flow completed with all 23 tests passing in the earlier local verification. |
+| Portfolio browser smoke test | Screener filters, duplicate-holding updates, quote/date presentation, fundamentals navigation, removal/persistence, and mobile viewport width were exercised with synthetic browser-local data; test data was cleared afterward. No provider request was made. |
 | Live Kubernetes preflight | `npm run demo:preflight` passed application rollout, PostgreSQL rollout/readiness, application health, database readiness, the company-list API, Elasticsearch HTTP-event lookup, and Kibana dashboard lookup. It made no provider request. |
 | Kubernetes runtime | Application, PostgreSQL, Elasticsearch, Logstash, Filebeat, and Kibana workloads were ready during verification; the PostgreSQL claim was bound. |
 | HPA | Metrics were available; a sampled reading showed 2% CPU against the 70% target with two replicas. This is an observation, not a load or scale-out test. |
@@ -130,7 +136,7 @@ The preflight can be repeated from the repository root with `npm run demo:prefli
 |---|---|
 | Working project (20 marks) | Finance application, tests, containers, Kubernetes deployment, PostgreSQL persistence, readiness checks, and log ingestion have been exercised locally. The required automated GitHub-to-Jenkins image publication and deployment still need a live authorized run. |
 | Advanced features (3 marks) | Ansible role, Ansible Vault-based secret handling, and Kubernetes HPA are implemented. HPA metrics were observed; a deliberate scale-out/load test has not been performed. |
-| Innovation (2 marks) | The project combines financial-data ingestion, documented metric calculations, comparison, and operational observability in one finance-specific workflow. Demonstrate the implemented behavior rather than relying on this description alone. |
+| Innovation (2 marks) | The project combines financial-data ingestion, documented metric calculations, comparison, a browser-local portfolio tracker, a transparent fundamental screener, and operational observability in one finance-specific workflow. Demonstrate the implemented behavior rather than relying on this description alone. |
 | Domain-specific project (5 marks) | The application targets Indian company financial research and comparison, rather than a generic web application. |
 
 This mapping describes implementation evidence; marks are determined by the course evaluator.
@@ -148,7 +154,7 @@ This mapping describes implementation evidence; marks are determined by the cour
    kubectl port-forward --namespace finance service/kibana 5601:5601
    ```
 
-4. Open `http://localhost:3000`, search for a supported company using the configured provider, and show data source, reporting period, metrics, history, and comparison. Do not display API keys or secrets.
+4. Open `http://localhost:3000`, search for supported companies using the configured provider, and show data source, reporting period, metrics, history, and comparison. Add a holding with clearly stated sample quantities/cost basis and demonstrate the browser-local portfolio and an explicit filter in the screener. Do not display API keys, secrets, or describe screener matches as investment recommendations.
 5. Open `http://localhost:5601/app/dashboards#/view/financial-research-operations` and show HTTP request events corresponding to application activity.
 
 ### Jenkins-dependent portion
