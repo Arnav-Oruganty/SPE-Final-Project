@@ -32,6 +32,8 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef: { name: financial-database, key: password }
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
           volumeMounts:
             - { name: postgres-data, mountPath: /var/lib/postgresql/data }
           readinessProbe:

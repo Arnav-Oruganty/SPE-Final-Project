@@ -2,7 +2,9 @@ FROM node:22-alpine AS base
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
-COPY app ./app
+COPY app/src ./app/src
+COPY app/public ./app/public
+COPY app/db ./app/db
 RUN mkdir -p /var/log/investment-research && chown node:node /var/log/investment-research
 ENV NODE_ENV=production
 

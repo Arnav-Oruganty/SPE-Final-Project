@@ -13,7 +13,56 @@
     src: "{{ playbook_dir }}/../k8s/namespace.yaml"
   when: create_namespace | default(true) | bool
 
-- name: Read the pre-provisioned database secret
+- name: Check for Ansible Vault secrets file
+  ansible.builtin.stat:
+    path: "{{ playbook_dir }}/vars/secrets.yml"
+  register: vault_secrets_file
+
+- name: Load encrypted Ansible Vault secrets
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/vars/secrets.yml"
+  when: vault_secrets_file.stat.exists
+  no_log: true
+
+- name: Provision database secret from Ansible Vault
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: financial-database
+        namespace: finance
+      type: Opaque
+      stringData:
+        database: "{{ vault_db_name }}"
+        username: "{{ vault_db_user }}"
+        password: "{{ vault_db_password }}"
+        database-url: "postgresql://{{ vault_db_user | urlencode }}:{{ vault_db_password | urlencode }}@postgres.finance.svc.cluster.local:5432/{{ vault_db_name }}"
+  when:
+    - vault_db_name is defined
+    - vault_db_user is defined
+    - vault_db_password is defined
+  no_log: true
+
+- name: Provision financial data provider secret from Ansible Vault
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: financial-data-provider
+        namespace: finance
+      type: Opaque
+      stringData:
+        api-key: "{{ vault_bharatstock_api_key }}"
+  when:
+    - vault_bharatstock_api_key is defined
+    - (vault_bharatstock_api_key | length) > 0
+  no_log: true
+
+- name: Read the financial database secret
   kubernetes.core.k8s_info:
     api_version: v1
     kind: Secret
@@ -66,3 +115,9 @@
   kubernetes.core.k8s:
     state: present
     src: "{{ playbook_dir }}/../k8s/hpa.yaml"
+
+- name: Apply ELK observability stack when enabled
+  kubernetes.core.k8s:
+    state: present
+    src: "{{ playbook_dir }}/../k8s/elk.yaml"
+  when: deploy_elk | default(false) | bool

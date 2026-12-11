@@ -265,6 +265,9 @@ if (require.main === module) {
 
     app.listen(port, () => logger.info({
       level: 'info',
+      timestamp: new Date().toISOString(),
+      service: 'research-api',
+      event: 'server_started',
       message: 'Research API started',
       port,
       persistenceEnabled: Boolean(app.locals.financialRepository)
@@ -274,6 +277,9 @@ if (require.main === module) {
   start().catch((error) => {
     logger.error({
       level: 'error',
+      timestamp: new Date().toISOString(),
+      service: 'research-api',
+      event: 'server_startup_failure',
       message: 'Research API startup failed',
       details: error.message
     });

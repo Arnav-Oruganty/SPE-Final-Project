@@ -34,7 +34,13 @@ function finiteNumber(value) {
 
 function dateOnly(value) {
   if (!value) return null;
-  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+  if (value instanceof Date) {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+  return String(value).slice(0, 10);
 }
 
 class PersistenceError extends Error {
@@ -83,7 +89,7 @@ function fromRow(row) {
     },
     market: {
       price: financialValue('price'),
-      priceAsOf: row.price_as_of,
+      priceAsOf: dateOnly(row.price_as_of),
       sharesOutstanding: financialValue('shares_outstanding')
     },
     financials

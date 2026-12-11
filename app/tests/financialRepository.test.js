@@ -52,12 +52,12 @@ test('maps fresh database rows back to the API schema and returns null for misse
     sector: 'Energy',
     source: 'BharatStock',
     reporting_period: 'FY 2025',
-    fiscal_date_ending: '2025-03-31',
+    fiscal_date_ending: new Date(2025, 2, 31),
     currency: 'INR',
     units: 'crores',
     retrieved_at: new Date('2025-01-01T00:00:00.000Z'),
     price: '1234.50',
-    price_as_of: '2025-05-01',
+    price_as_of: new Date(2025, 4, 1),
     shares_outstanding: '100',
     revenue: '1000',
     previous_revenue: '900',
@@ -81,6 +81,7 @@ test('maps fresh database rows back to the API schema and returns null for misse
   assert.equal(result.financials.income.revenue, 1000);
   assert.equal(result.financials.income.previousRevenue, 900);
   assert.equal(result.market.price, 1234.5);
+  assert.equal(result.market.priceAsOf, '2025-05-01');
   assert.equal(result.history.length, 1);
   assert.equal(result.history[0].fiscalDateEnding, '2025-03-31');
 

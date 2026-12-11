@@ -1,0 +1,152 @@
+apiVersion: v1
+kind: Service
+metadata: { name: elasticsearch, namespace: finance }
+spec:
+  selector: { app: elasticsearch }
+  ports: [{ port: 9200, targetPort: 9200 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: elasticsearch, namespace: finance }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: elasticsearch } }
+  template:
+    metadata: { labels: { app: elasticsearch } }
+    spec:
+      containers:
+        - name: elasticsearch
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.15.2
+          ports: [{ containerPort: 9200 }]
+          env:
+            - { name: discovery.type, value: single-node }
+            - { name: xpack.security.enabled, value: "false" }
+            - { name: ES_JAVA_OPTS, value: "-Xms512m -Xmx512m" }
+          readinessProbe:
+            httpGet: { path: /_cluster/health, port: 9200 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits: { cpu: "1", memory: 1280Mi }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: logstash-pipeline, namespace: finance }
+data:
+  logstash.conf: |
+    input { beats { port => 5044 } }
+    output { elasticsearch { hosts => ["http://elasticsearch.finance.svc.cluster.local:9200"] index => "investment-research-%{+YYYY.MM.dd}" } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: logstash, namespace: finance }
+spec:
+  selector: { app: logstash }
+  ports: [{ port: 5044, targetPort: 5044 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: logstash, namespace: finance }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: logstash } }
+  template:
+    metadata: { labels: { app: logstash } }
+    spec:
+      containers:
+        - name: logstash
+          image: docker.elastic.co/logstash/logstash:8.15.2
+          ports: [{ containerPort: 5044 }]
+          env:
+            - { name: LS_JAVA_OPTS, value: "-Xms256m -Xmx512m" }
+          volumeMounts:
+            - { name: pipeline, mountPath: /usr/share/logstash/pipeline/logstash.conf, subPath: logstash.conf }
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }
+      volumes:
+        - name: pipeline
+          configMap: { name: logstash-pipeline }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: kibana, namespace: finance }
+spec:
+  selector: { app: kibana }
+  ports: [{ port: 5601, targetPort: 5601 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: kibana, namespace: finance }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: kibana } }
+  template:
+    metadata: { labels: { app: kibana } }
+    spec:
+      containers:
+        - name: kibana
+          image: docker.elastic.co/kibana/kibana:8.15.2
+          ports: [{ containerPort: 5601 }]
+          env:
+            - { name: ELASTICSEARCH_HOSTS, value: "http://elasticsearch.finance.svc.cluster.local:9200" }
+          readinessProbe:
+            httpGet: { path: /api/status, port: 5601 }
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: filebeat-config, namespace: finance }
+data:
+  filebeat.yml: |
+    filebeat.inputs:
+      - type: filestream
+        id: k8s-research-app
+        paths:
+          - /var/log/containers/*investment-research*.log
+        parsers:
+          - container:
+              stream: all
+              format: auto
+          - ndjson:
+              target: ""
+              add_error_key: true
+    output.logstash:
+      hosts: ["logstash.finance.svc.cluster.local:5044"]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: { name: filebeat, namespace: finance }
+spec:
+  selector: { matchLabels: { app: filebeat } }
+  template:
+    metadata: { labels: { app: filebeat } }
+    spec:
+      containers:
+        - name: filebeat
+          image: docker.elastic.co/beats/filebeat:8.15.2
+          args: ["--strict.perms=false", "-c", "/etc/filebeat/filebeat.yml"]
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - { name: config, mountPath: /etc/filebeat/filebeat.yml, subPath: filebeat.yml, readOnly: true }
+            - { name: varlogcontainers, mountPath: /var/log/containers, readOnly: true }
+            - { name: varlogpods, mountPath: /var/log/pods, readOnly: true }
+            - { name: filebeat-data, mountPath: /usr/share/filebeat/data }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+      volumes:
+        - name: config
+          configMap: { name: filebeat-config }
+        - name: varlogcontainers
+          hostPath: { path: /var/log/containers }
+        - name: varlogpods
+          hostPath: { path: /var/log/pods }
+        - name: filebeat-data
+          emptyDir: {}

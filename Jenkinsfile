@@ -60,8 +60,22 @@ pipeline {
               returnStdout: true
             ).trim()
             env.DEPLOYMENT_UPDATED = 'true'
+            def vaultCredAvailable = false
+            try {
+              withCredentials([file(credentialsId: 'ansible-vault-password', variable: 'ANSIBLE_VAULT_PASSWORD_FILE')]) {
+                vaultCredAvailable = true
+              }
+            } catch (Exception _) {
+              echo 'ansible-vault-password credential not configured; relying on pre-provisioned Kubernetes Secrets.'
+            }
+            if (vaultCredAvailable) {
+              withCredentials([file(credentialsId: 'ansible-vault-password', variable: 'ANSIBLE_VAULT_PASSWORD_FILE')]) {
+                sh '.venv-ansible/bin/ansible-playbook -i infrastructure/ansible/inventory.ini infrastructure/ansible/deploy.yml --vault-password-file "$ANSIBLE_VAULT_PASSWORD_FILE" --extra-vars "app_image=$IMAGE create_namespace=false"'
+              }
+            } else {
+              sh '.venv-ansible/bin/ansible-playbook -i infrastructure/ansible/inventory.ini infrastructure/ansible/deploy.yml --extra-vars "app_image=$IMAGE create_namespace=false"'
+            }
           }
-          sh '.venv-ansible/bin/ansible-playbook -i infrastructure/ansible/inventory.ini infrastructure/ansible/deploy.yml --extra-vars "app_image=$IMAGE create_namespace=false"'
         }
       }
     }
@@ -70,7 +84,7 @@ pipeline {
       steps {
         withCredentials([file(credentialsId: 'kubernetes-kubeconfig', variable: 'KUBECONFIG')]) {
           sh 'kubectl rollout status deployment/investment-research --namespace finance --timeout=180s'
-          sh 'kubectl run --rm --restart=Never --image=curlimages/curl:8.12.1 --namespace finance --command -- curl -fsS --max-time 20 http://investment-research/readyz'
+          sh 'kubectl run "smoke-test-${BUILD_NUMBER:-ci}" --rm --attach --restart=Never --image=curlimages/curl:8.12.1 --namespace finance --command -- curl -fsS --max-time 20 http://investment-research/readyz'
         }
       }
     }
