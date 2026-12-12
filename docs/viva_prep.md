@@ -2,7 +2,7 @@
 
 This is a speaking and demonstration guide for the Investment Research & Analytics Platform (FinScope). It is based on the code and project report in this repository. Use it as a map to the implementation, not as a script to claim work that has not been demonstrated.
 
-> **Before presenting:** replace the team-name/student-ID placeholders in the report, confirm the current provider key works, and update the status of Jenkins, Kubernetes, and the portfolio deployment from the environment you actually demonstrate. Never show, paste, or commit credentials.
+> **Team:** Rakshith Srinivasan (IMT2023544); Arnav Oruganty Anshuman (IMT2023078). Before presenting, revoke any provider key previously shared in chat, use a fresh working key, and bring evidence for the Jenkins run reported by Arnav. Never show, paste, or commit credentials.
 
 ## Contents
 
@@ -57,15 +57,15 @@ Be precise about the difference between source code existing and a requirement b
 | Docker Compose and database-backed test path | Implemented. Compose supplies PostgreSQL and a test service; use it for the integration test. |
 | Kubernetes and observability | The local Minikube application, PostgreSQL, ELK workloads, indexed HTTP events, and Kibana dashboard were verified previously. The preflight script checks these existing resources; it does not deploy them. |
 | HPA | Configured for CPU utilization. Metrics were observed during verification, but a deliberate load-driven scale-out test was not performed. Do not claim scale-out evidence without running that test. |
-| GitHub Actions | Workflow is configured for pushes and pull requests with PostgreSQL-backed tests. |
-| Jenkins | Pipeline code is implemented, but a successful authorized GitHub-push → Jenkins → image publish → Kubernetes deployment run remains unverified. Webhook permissions and Jenkins credentials are external requirements. |
-| Submission evidence | Add actual team names/IDs and screenshots or recordings requested by the course. |
+| GitHub Actions | Workflow is configured for pushes and pull requests with PostgreSQL-backed tests. [Run 26](https://github.com/Arnav-Oruganty/SPE-Final-Project/actions/runs/48983436150) passed on `main` at commit `9cf0fb1`. |
+| Jenkins | Arnav reports that the webhook and pipeline ran successfully in his environment. The build link/number, tested commit, published image, rollout, and smoke-test evidence still need to be collected and checked against the submitted source. |
+| Submission evidence | Team names/IDs are now in the report. Final application screenshots and Jenkins/Kubernetes evidence still need to be added. |
 
 The implementation report at [`Final-Project-Report.md`](./Final-Project-Report.md) contains the project-status wording and course-criteria mapping. Update it if you complete new verification before the viva.
 
 ### Course-criteria summary
 
-The report maps the project to the rubric categories: working project (20 marks), advanced features (3 marks), innovation (2 marks), and domain-specific project (5 marks). The implementation provides evidence for the application, CI, Ansible/Vault, HPA configuration, finance-specific workflows, and observability. The live Jenkins push-to-deploy demonstration and a deliberate HPA load/scale-out demonstration remain the key evidence gaps.
+The report maps the project to the rubric categories: working project (20 marks), advanced features (3 marks), innovation (2 marks), and domain-specific project (5 marks). The implementation provides evidence for the application, CI, Ansible/Vault, HPA configuration, finance-specific workflows, and observability. The Jenkins run is team-reported but needs its build-specific evidence attached; a deliberate HPA load/scale-out demonstration remains optional future evidence.
 
 ---
 
@@ -273,7 +273,7 @@ Compose reads `.env`; direct `npm start` does not. `.env` is ignored by Git. Nev
 6. Wait for Kubernetes rollout and call `/readyz` from inside the cluster.
 7. If deployment verification fails and an older image existed, restore it.
 
-Feature branches run checks but do not publish/deploy. Jenkins credentials expected by ID are `dockerhub-credentials`, `kubernetes-kubeconfig`, and optionally `ansible-vault-password`. A live webhook and properly provisioned credentials/agent are still needed to demonstrate this full pipeline.
+Feature branches run checks but do not publish/deploy. Jenkins credentials expected by ID are `dockerhub-credentials`, `kubernetes-kubeconfig`, and optionally `ansible-vault-password`. The team reports that Arnav ran the webhook/pipeline; collect the build-specific evidence before treating the deployment as verified for this submission.
 
 ### Ansible and secrets
 
@@ -281,7 +281,7 @@ The playbook invokes the `app` role. It validates that the image ends in a 12-ch
 
 The database Secret uses keys `database`, `username`, `password`, and `database-url`. The optional provider Secret uses `api-key`. The encrypted file [`secrets.yml`](../infrastructure/ansible/vars/secrets.yml) must not be decrypted, copied into notes, or displayed during a viva.
 
-**Deployment caveat to verify:** the current role includes `vars/secrets.yml` whenever that file exists; the Jenkinsfile has a path for running without the Vault credential. Because the repository contains an encrypted `secrets.yml`, do not assume the no-Vault/pre-provisioned-Secret path works until it has been tested with the exact Jenkins workspace and credentials. For the demo, configure the Vault-password Secret File credential or verify and fix that fallback before presenting it as supported.
+When the Vault password credential is missing, the Jenkinsfile now passes `load_vault_secrets=false`; the role skips loading the encrypted variables file and validates the pre-provisioned database Secret. When the credential is available, the role loads the encrypted vars and provisions the Secrets. The exact path used by Arnav's reported run should be confirmed from its Jenkins configuration/logs without exposing any secret values.
 
 ### Kubernetes resources
 
@@ -340,7 +340,7 @@ docker compose run --build --rm test
 docker compose stop postgres
 ```
 
-The last standalone `npm test` recorded **28 passed and 1 skipped** (29 total). The skipped case is the PostgreSQL integration test because `TEST_DATABASE_URL` was not set. GitHub Actions and the Jenkins test stage configure PostgreSQL for the full suite. Do not say that the skipped test passed in a standalone run.
+The current standalone `npm test` recorded **28 passed and 1 skipped** (29 total). The skipped case is the PostgreSQL integration test because `TEST_DATABASE_URL` was not set. The current Compose-backed run passed **all 29 tests**, including PostgreSQL integration. GitHub Actions run 26 also passed on `main` at commit `9cf0fb1`.
 
 ### What each group proves
 
@@ -570,9 +570,9 @@ Beats and the app both used root fields such as `event` and `service`. The app J
 
 No. The local ELK configuration disables Elasticsearch security and uses HTTP. Production requires TLS, authentication, access control, and secure secret management.
 
-**What is the exact Jenkins verification gap?**
+**What Jenkins evidence is still needed?**
 
-The Jenkinsfile is present, but the authorized repository webhook and Jenkins registry/cluster/Vault credentials have not supported a verified end-to-end push-to-deploy demonstration. Do not imply otherwise.
+Arnav reports that the webhook and pipeline ran successfully in his environment. Collect the Jenkins run link/build number, tested commit, image tag, deployment rollout, `/readyz` smoke test, and webhook delivery evidence. Confirm they refer to the source being submitted; GitHub Actions is not deployment evidence.
 
 ### Portfolio and product decisions
 
@@ -688,5 +688,7 @@ These are proposals, not implemented features.
 - [ ] The provider key is active, stays out of screen recordings, and has been rotated if exposed.
 - [ ] The Kubernetes context is correct before I run any `kubectl` command.
 - [ ] The ELK dashboard is available if I plan to demonstrate it.
-- [ ] The team-name/student-ID placeholders and requested evidence are complete.
+- [ ] Team names/student IDs are present in the report.
+- [ ] The Jenkins build, tested source commit, image tag, rollout, smoke test, and webhook evidence are attached.
+- [ ] Final application and deployment screenshots are attached without credentials or secret values.
 - [ ] I will describe observed results only and label any future work as future work.

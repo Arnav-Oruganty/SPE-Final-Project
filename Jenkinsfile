@@ -73,7 +73,7 @@ pipeline {
                 sh '.venv-ansible/bin/ansible-playbook -i infrastructure/ansible/inventory.ini infrastructure/ansible/deploy.yml --vault-password-file "$ANSIBLE_VAULT_PASSWORD_FILE" --extra-vars "app_image=$IMAGE create_namespace=false"'
               }
             } else {
-              sh '.venv-ansible/bin/ansible-playbook -i infrastructure/ansible/inventory.ini infrastructure/ansible/deploy.yml --extra-vars "app_image=$IMAGE create_namespace=false"'
+              sh '.venv-ansible/bin/ansible-playbook -i infrastructure/ansible/inventory.ini infrastructure/ansible/deploy.yml --extra-vars "app_image=$IMAGE create_namespace=false load_vault_secrets=false"'
             }
           }
         }

@@ -2,6 +2,11 @@
 
 Search Indian listed companies, review annual financials and compare calculated metrics. With a configured API key, data comes from BharatStock's NSE/BSE coverage; quotes are end-of-day, not live. This is a research aid, not investment advice.
 
+## Project team
+
+- Rakshith Srinivasan (IMT2023544)
+- Arnav Oruganty Anshuman (IMT2023078)
+
 ## Get an API key
 
 1. Register at [BharatStock signup](https://bharatstockapi.com/signup) with email, Google or GitHub.
@@ -36,7 +41,7 @@ The browser also includes a local portfolio tracker and requirement-based screen
 
 `GET /api/search?q=reliance` searches the provider; `GET /api/companies/:ticker` returns a company; `GET /api/compare?tickers=RELIANCE,TCS` compares up to ten companies. `GET /health` is liveness and `GET /readyz` checks the configured database. The empty `/api/companies` list avoids spending the free quota on a predefined universe. Search loads companies on demand. Tickers shared by NSE and BSE resolve to the provider's default NSE listing.
 
-Run `npm test`. PostgreSQL integration tests require `TEST_DATABASE_URL`; see `app/tests/financialRepository.integration.test.js`. GitHub Actions provisions PostgreSQL and runs the full suite on pushes and pull requests. Jenkins runs the suite and validates the Compose, Ansible, and Kubernetes configuration before any main-branch deployment.
+Run `npm test`. PostgreSQL integration tests require `TEST_DATABASE_URL`; see `app/tests/financialRepository.integration.test.js`. GitHub Actions provisions PostgreSQL and runs the full suite on pushes and pull requests. [GitHub Actions run 26](https://github.com/Arnav-Oruganty/SPE-Final-Project/actions/runs/48983436150) passed on commit `9cf0fb1`. Arnav reports that Jenkins and its webhook ran successfully in his environment; attach the Jenkins build and deployment evidence before presenting that path as verified.
 
 ## DevOps workflow and demonstration
 
@@ -45,7 +50,7 @@ The project demonstrates the required software-production workflow:
 1. **Version control and CI trigger:** push a change to GitHub. Configure the Jenkins GitHub plugin and repository webhook at `https://<jenkins-host>/github-webhook/` for push events; Jenkins checks out the commit and runs the Jenkinsfile.
 2. **Continuous integration:** Jenkins starts the Compose PostgreSQL service, runs the test suite in a dedicated Node test image (including the PostgreSQL integration test), then checks Compose, Ansible syntax, Kubernetes manifests, Filebeat YAML, and Kibana saved objects. GitHub Actions also runs the test suite with PostgreSQL for pushes and pull requests.
 3. **Container delivery:** on `main`, Jenkins builds the Node.js image, tags it with the 12-character commit ID, and pushes it to Docker Hub. The image runs as non-root UID 1000.
-4. **Configuration management and orchestration:** Jenkins calls the Ansible deployment role with that exact image. When an encrypted `infrastructure/ansible/vars/secrets.yml` file and the `ansible-vault-password` credential are configured, Ansible decrypts the credentials and provisions the Kubernetes Secrets automatically; otherwise it validates the pre-provisioned Secrets. Ansible then deploys PostgreSQL and waits for readiness, applies the app Deployment, Service, and HPA, and optionally deploys the Kubernetes ELK stack (`deploy_elk=true`). Kubernetes performs a rolling update with readiness/liveness probes and resource requests/limits.
+4. **Configuration management and orchestration:** Jenkins calls the Ansible deployment role with that exact image. When an encrypted `infrastructure/ansible/vars/secrets.yml` file and the `ansible-vault-password` credential are configured, Ansible decrypts the credentials and provisions the Kubernetes Secrets automatically. If that Jenkins credential is absent, Jenkins explicitly tells Ansible to skip the encrypted variables and validates the pre-provisioned database Secret instead. Ansible then deploys PostgreSQL and waits for readiness, applies the app Deployment, Service, and HPA, and optionally deploys the Kubernetes ELK stack (`deploy_elk=true`). Kubernetes performs a rolling update with readiness/liveness probes and resource requests/limits.
 5. **Verification and recovery:** Jenkins waits for the rollout and calls `/readyz` through the in-cluster Service. On failure it restores the prior image, when one was present. A browser refresh then serves the updated application.
 6. **Observability:** Docker Compose starts Elasticsearch, Logstash, Filebeat, and Kibana and imports the `Financial Research Operations` dashboard. In Compose, the app writes the same structured events to stdout and a shared log volume; Filebeat tails that volume and sends events to Logstash, which indexes them in Elasticsearch. For Kubernetes clusters, `infrastructure/k8s/elk.yaml` (or `-e deploy_elk=true`) deploys Elasticsearch, Logstash, Kibana, and a Filebeat DaemonSet reading pod stdout logs. Generate requests in the app, wait for ingestion, then inspect the dashboard at `http://localhost:5601`.
 
@@ -58,7 +63,7 @@ kubectl port-forward --namespace finance service/investment-research 3000:80
 kubectl port-forward --namespace finance service/kibana 5601:5601
 ```
 
-Open http://localhost:3000 for the app and http://localhost:5601/app/dashboards#/view/financial-research-operations for the operations dashboard. The Jenkins push-trigger and image-publishing portions still require the repository webhook and Jenkins credentials.
+Open http://localhost:3000 for the app and http://localhost:5601/app/dashboards#/view/financial-research-operations for the operations dashboard. The team reports that the Jenkins push-triggered workflow ran in Arnav's environment. Record the Jenkins build, tested commit, published image, rollout, and smoke-test result before claiming end-to-end verification; GitHub Actions success verifies tests, not deployment.
 
 ## Kubernetes deployment with Ansible and Jenkins
 
@@ -92,4 +97,4 @@ For the local Minikube setup, start Docker Desktop and run `minikube start -p fi
 
 If Minikube is restarted, its local Kubernetes API port can change. If Jenkins cannot connect to the cluster, regenerate the flattened `finance-project` kubeconfig and update the `kubernetes-kubeconfig` Secret file credential in Jenkins.
 
-Local Compose exposes HTTP and disables Elasticsearch security for development; do not expose it to an untrusted network. Kubernetes HPA requires Metrics Server, and PostgreSQL requires a working persistent-volume provisioner. The Deployment currently expects a publicly pullable Docker Hub image. This repository configures the delivery path but cannot include Jenkins credentials, a running cluster, or deployment evidence; verify those with your target environment before presenting the workflow as live. Production deployments require TLS, secured services, proper secrets and access controls. Consult [BharatStock's API reference](https://bharatstockapi.com/reference) and [key setup guide](https://bharatstockapi.com/learn/free-indian-stock-market-api-key-first-call).
+Local Compose exposes HTTP and disables Elasticsearch security for development; do not expose it to an untrusted network. Kubernetes HPA requires Metrics Server, and PostgreSQL requires a working persistent-volume provisioner. The Deployment currently expects a publicly pullable Docker Hub image. Jenkins credentials, the target cluster, and run evidence are external to this repository; retain the Jenkins build and deployment evidence with the submission. Production deployments require TLS, secured services, proper secrets and access controls. Consult [BharatStock's API reference](https://bharatstockapi.com/reference) and [key setup guide](https://bharatstockapi.com/learn/free-indian-stock-market-api-key-first-call).

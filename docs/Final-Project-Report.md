@@ -2,17 +2,19 @@
 
 ## Project Implementation Report
 
-**Course:** CSE 816 – Software Production Engineering  
-**Prepared by:** [Add team member names and student IDs]  
-**Report date:** 11 December 2026
+**Course:** CSE 816 – Software Production Engineering
 
-> **Submission note:** This report describes the implementation and verification completed in the repository and local Minikube environment. The Jenkins push-triggered, image-publishing, and deployment path is implemented in the `Jenkinsfile` but has not been verified end to end because repository webhook and Jenkins credential access are still pending. Add the team details and final screenshots, and update this status after the Jenkins run.
+**Prepared by:** Rakshith Srinivasan (IMT2023544); Arnav Oruganty Anshuman (IMT2023078)
+
+**Report date:** 12 December 2026
+
+> **Submission note:** This report describes implementation and verification completed in the repository and local Minikube environment. The team reports that Arnav ran the Jenkins webhook and pipeline successfully in his environment. The exact Jenkins build, tested commit/image, rollout, and smoke-test evidence has not yet been added here or independently verified in this workspace; attach it before claiming the deployed path as demonstrated.
 
 ## 1. Executive Summary
 
 The Investment Research & Analytics Platform is a finance-domain web application for searching Indian listed companies, reviewing annual financial data, calculating selected financial metrics, and comparing companies. It retrieves data through the BharatStock API, normalizes provider fields into a common schema, and presents company information, historical trends, and comparisons in a browser dashboard. A browser-local portfolio tracker and transparent, requirement-based screener extend that workflow without storing holdings on the server. PostgreSQL can persist retrieved financial records and reuse fresh data for 24 hours.
 
-The application is packaged as a Docker image and is deployable with Docker Compose or Kubernetes. The repository includes GitHub Actions tests and a Jenkins pipeline, an Ansible deployment role, Kubernetes workloads, an encrypted Ansible Vault workflow, an HPA, and an ELK observability stack. The application and observability stack have been deployed and exercised in local Minikube. The current limitation is external to the application: an authorized repository administrator must configure the GitHub webhook, and Jenkins must have the required registry, cluster, and vault credentials before the full push-to-deploy path can be demonstrated.
+The application is packaged as a Docker image and is deployable with Docker Compose or Kubernetes. The repository includes GitHub Actions tests and a Jenkins pipeline, an Ansible deployment role, Kubernetes workloads, an encrypted Ansible Vault workflow, an HPA, and an ELK observability stack. The application and observability stack have been deployed and exercised in local Minikube. The team reports that the Jenkins webhook and pipeline ran successfully in Arnav's environment; the remaining delivery item is to capture and verify the corresponding build, image, rollout, and smoke-test evidence.
 
 The platform is a research aid, not investment advice. Its figures depend on provider coverage and availability; unsupported or missing data is shown as unavailable rather than treated as zero.
 
@@ -88,7 +90,9 @@ The browser can save a holding's total share quantity and entered average purcha
 
 The repository is hosted on GitHub. GitHub Actions runs the automated test suite on pushes and pull requests, using PostgreSQL for integration testing. The `Jenkinsfile` defines checkout, tests, deployment-configuration validation, image build and publish on `main`, Ansible deployment, rollout verification, and a `/readyz` smoke test. If a deployment fails and a previous image exists, the pipeline attempts to restore it.
 
-The Jenkins pipeline definition is present, but a successful live GitHub-push-to-Jenkins run has not yet been observed. The repository webhook requires an administrator, and Jenkins needs the documented Docker Hub, Kubernetes kubeconfig, and optional Ansible Vault credentials. Until those external steps are completed, the automated publish-and-deploy requirement must be reported as pending verification, not as a completed end-to-end demonstration.
+The team reports a successful live GitHub-push-to-Jenkins run in Arnav's environment. The run's build number/link, tested commit, image tag, rollout, and `/readyz` smoke-test evidence still need to be attached and checked against the source revision being submitted. GitHub Actions verifies the test workflow only and is not evidence of Jenkins deployment.
+
+The Jenkins no-Vault path now explicitly sets `load_vault_secrets=false`, so the Ansible role skips the encrypted variables file and validates the pre-provisioned database Secret. When the Ansible Vault credential is available, the role loads the encrypted variables and provisions the configured Secrets. Confirm which path the recorded Jenkins run used.
 
 ### 6.2 Docker and Compose
 
@@ -120,7 +124,8 @@ The ELK stack is configured for a local/classroom environment. Elasticsearch sec
 | Check | Result |
 |---|---|
 | Current `npm test` run | 28 passed; one PostgreSQL integration test was skipped because `TEST_DATABASE_URL` was not set for this standalone run. |
-| Compose-backed test run | The database-backed flow completed with all 23 tests passing in the earlier local verification. |
+| GitHub Actions | [Test workflow run 26](https://github.com/Arnav-Oruganty/SPE-Final-Project/actions/runs/48983436150) passed on `main` at commit `9cf0fb1`; the workflow provisions PostgreSQL and runs `npm test`. |
+| Compose-backed test run | All 29 tests passed against the current source, including the PostgreSQL integration test. |
 | Portfolio browser smoke test | Screener filters, duplicate-holding updates, quote/date presentation, fundamentals navigation, removal/persistence, and mobile viewport width were exercised with synthetic browser-local data; test data was cleared afterward. No provider request was made. |
 | Live Kubernetes preflight | `npm run demo:preflight` passed application rollout, PostgreSQL rollout/readiness, application health, database readiness, the company-list API, Elasticsearch HTTP-event lookup, and Kibana dashboard lookup. It made no provider request. |
 | Kubernetes runtime | Application, PostgreSQL, Elasticsearch, Logstash, Filebeat, and Kibana workloads were ready during verification; the PostgreSQL claim was bound. |
@@ -134,7 +139,7 @@ The preflight can be repeated from the repository root with `npm run demo:prefli
 
 | Evaluation area | Evidence and status |
 |---|---|
-| Working project (20 marks) | Finance application, tests, containers, Kubernetes deployment, PostgreSQL persistence, readiness checks, and log ingestion have been exercised locally. The required automated GitHub-to-Jenkins image publication and deployment still need a live authorized run. |
+| Working project (20 marks) | Finance application, tests, containers, Kubernetes deployment, PostgreSQL persistence, readiness checks, and log ingestion have been exercised locally. The team reports a successful Jenkins run; attach its build-specific image, rollout, and smoke-test evidence for verification. |
 | Advanced features (3 marks) | Ansible role, Ansible Vault-based secret handling, and Kubernetes HPA are implemented. HPA metrics were observed; a deliberate scale-out/load test has not been performed. |
 | Innovation (2 marks) | The project combines financial-data ingestion, documented metric calculations, comparison, a browser-local portfolio tracker, a transparent fundamental screener, and operational observability in one finance-specific workflow. Demonstrate the implemented behavior rather than relying on this description alone. |
 | Domain-specific project (5 marks) | The application targets Indian company financial research and comparison, rather than a generic web application. |
@@ -159,19 +164,17 @@ This mapping describes implementation evidence; marks are determined by the cour
 
 ### Jenkins-dependent portion
 
-After an administrator configures the GitHub push webhook and Jenkins credentials, push an approved change, show Jenkins test/validation/build/publish/deploy stages, verify the commit-tagged image and Kubernetes rollout, refresh the app, and correlate the request in Kibana. Capture evidence only from a successful run. Do not claim this portion is complete until it has been run against the intended Jenkins and registry.
+Use Arnav's reported successful run if it tested the source revision being submitted: show the Jenkins test/validation/build/publish/deploy stages, verify the commit-tagged image and Kubernetes rollout, refresh the app, and correlate the request in Kibana. If its tested commit does not match the submitted source, rerun the approved pipeline and capture evidence only from a successful run.
 
 ## 11. Remaining Work
 
-1. Have a repository administrator configure the push webhook to the active Jenkins endpoint.
-2. Confirm Jenkins credentials and agent prerequisites for Docker Hub, Kubernetes, and Ansible Vault.
-3. Run the full Jenkins pipeline on an approved change and record the successful test, image-publish, deployment, and smoke-verification stages.
-4. Add team member names/student IDs and final screenshots or other evidence requested by the instructor.
-5. Optionally perform a controlled load test to demonstrate HPA scale-out and recovery; the current verification confirms metrics availability, not autoscaling behavior under load.
+1. Obtain the Jenkins build number/link, exact tested commit, image tag, rollout result, `/readyz` smoke-test result, and webhook delivery evidence from Arnav; verify they refer to the submitted source.
+2. Add final application and deployment screenshots requested by the instructor, ensuring no credentials or secret values are visible.
+3. Optionally perform a controlled load test to demonstrate HPA scale-out and recovery; the current verification confirms metrics availability, not autoscaling behavior under load.
 
 ## 12. Conclusion
 
-The project implements a modular finance research application and a substantial local DevOps path using Docker, Compose, Ansible, Kubernetes, PostgreSQL, HPA, and ELK. Tests, deployment readiness, indexed logs, and the Kibana dashboard have been verified in the local environment. The outstanding acceptance risk is the course-mandated automated push-to-deployment demonstration: its pipeline code exists, but webhook permissions and Jenkins credentials are external dependencies. Completing that run and attaching the requested team and presentation evidence are the remaining steps before the report can accurately claim the full workflow was demonstrated.
+The project implements a modular finance research application and a substantial local DevOps path using Docker, Compose, Ansible, Kubernetes, PostgreSQL, HPA, and ELK. Tests, deployment readiness, indexed logs, and the Kibana dashboard have been verified in the local environment. The team reports that the Jenkins push-to-deployment workflow ran successfully in Arnav's environment. Its build-specific evidence and final screenshots remain to be attached and checked before the report can claim that the full workflow was demonstrated.
 
 ## References
 

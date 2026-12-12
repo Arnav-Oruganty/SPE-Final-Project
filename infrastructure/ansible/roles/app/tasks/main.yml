@@ -21,7 +21,9 @@
 - name: Load encrypted Ansible Vault secrets
   ansible.builtin.include_vars:
     file: "{{ playbook_dir }}/vars/secrets.yml"
-  when: vault_secrets_file.stat.exists
+  when:
+    - vault_secrets_file.stat.exists
+    - load_vault_secrets | default(true) | bool
   no_log: true
 
 - name: Provision database secret from Ansible Vault
