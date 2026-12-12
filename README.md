@@ -79,4 +79,6 @@ The image tag must correspond to an image already pushed to Docker Hub. To let A
 
 For the local Minikube setup, start Docker Desktop and run `minikube start -p finance-project` before port-forwarding. Keep the port-forward terminal open while using the dashboard; stop it with Ctrl+C.
 
+If Minikube is restarted, its local Kubernetes API port can change. If Jenkins cannot connect to the cluster, regenerate the flattened `finance-project` kubeconfig and update the `kubernetes-kubeconfig` Secret file credential in Jenkins.
+
 Local Compose exposes HTTP and disables Elasticsearch security for development; do not expose it to an untrusted network. Kubernetes HPA requires Metrics Server, and PostgreSQL requires a working persistent-volume provisioner. The Deployment currently expects a publicly pullable Docker Hub image. This repository configures the delivery path but cannot include Jenkins credentials, a running cluster, or deployment evidence; verify those with your target environment before presenting the workflow as live. Production deployments require TLS, secured services, proper secrets and access controls. Consult [BharatStock's API reference](https://bharatstockapi.com/reference) and [key setup guide](https://bharatstockapi.com/learn/free-indian-stock-market-api-key-first-call).
