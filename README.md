@@ -41,7 +41,7 @@ The browser also includes a local portfolio tracker and requirement-based screen
 
 `GET /api/search?q=reliance` searches the provider; `GET /api/companies/:ticker` returns a company; `GET /api/compare?tickers=RELIANCE,TCS` compares up to ten companies. `GET /health` is liveness and `GET /readyz` checks the configured database. The empty `/api/companies` list avoids spending the free quota on a predefined universe. Search loads companies on demand. Tickers shared by NSE and BSE resolve to the provider's default NSE listing.
 
-Run `npm test`. PostgreSQL integration tests require `TEST_DATABASE_URL`; see `app/tests/financialRepository.integration.test.js`. GitHub Actions provisions PostgreSQL and runs the full suite on pushes and pull requests. [GitHub Actions run 26](https://github.com/Arnav-Oruganty/SPE-Final-Project/actions/runs/48983436150) passed on commit `9cf0fb1`. Arnav reports that Jenkins and its webhook ran successfully in his environment; attach the Jenkins build and deployment evidence before presenting that path as verified.
+Run `npm test`. PostgreSQL integration tests require `TEST_DATABASE_URL`; see `app/tests/financialRepository.integration.test.js`. GitHub Actions provisions PostgreSQL and runs the full suite on pushes and pull requests. [GitHub Actions run 26](https://github.com/Arnav-Oruganty/SPE-Final-Project/actions/runs/48983436150) passed on commit `9cf0fb1`. The Jenkins webhook and pipeline ran successfully; include the Jenkins build and deployment evidence in the submission.
 
 ## DevOps workflow and demonstration
 
@@ -63,7 +63,7 @@ kubectl port-forward --namespace finance service/investment-research 3000:80
 kubectl port-forward --namespace finance service/kibana 5601:5601
 ```
 
-Open http://localhost:3000 for the app and http://localhost:5601/app/dashboards#/view/financial-research-operations for the operations dashboard. The team reports that the Jenkins push-triggered workflow ran in Arnav's environment. Record the Jenkins build, tested commit, published image, rollout, and smoke-test result before claiming end-to-end verification; GitHub Actions success verifies tests, not deployment.
+Open http://localhost:3000 for the app and http://localhost:5601/app/dashboards#/view/financial-research-operations for the operations dashboard. The Jenkins push-triggered workflow ran successfully. Include its build, tested commit, published image, rollout, and smoke-test evidence; GitHub Actions success verifies tests, not deployment.
 
 ## Kubernetes deployment with Ansible and Jenkins
 

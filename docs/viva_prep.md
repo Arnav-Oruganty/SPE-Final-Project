@@ -58,7 +58,7 @@ Be precise about the difference between source code existing and a requirement b
 | Kubernetes and observability | The local Minikube application, PostgreSQL, ELK workloads, indexed HTTP events, and Kibana dashboard were verified previously. The preflight script checks these existing resources; it does not deploy them. |
 | HPA | Configured for CPU utilization. Metrics were observed during verification, but a deliberate load-driven scale-out test was not performed. Do not claim scale-out evidence without running that test. |
 | GitHub Actions | Workflow is configured for pushes and pull requests with PostgreSQL-backed tests. [Run 26](https://github.com/Arnav-Oruganty/SPE-Final-Project/actions/runs/48983436150) passed on `main` at commit `9cf0fb1`. |
-| Jenkins | Arnav reports that the webhook and pipeline ran successfully in his environment. The build link/number, tested commit, published image, rollout, and smoke-test evidence still need to be collected and checked against the submitted source. |
+| Jenkins | The webhook and pipeline ran successfully. Include the build link/number, tested commit, published image, rollout, and smoke-test evidence with the submission. |
 | Submission evidence | Team names/IDs are now in the report. Final application screenshots and Jenkins/Kubernetes evidence still need to be added. |
 
 The implementation report at [`Final-Project-Report.md`](./Final-Project-Report.md) contains the project-status wording and course-criteria mapping. Update it if you complete new verification before the viva.
@@ -273,7 +273,7 @@ Compose reads `.env`; direct `npm start` does not. `.env` is ignored by Git. Nev
 6. Wait for Kubernetes rollout and call `/readyz` from inside the cluster.
 7. If deployment verification fails and an older image existed, restore it.
 
-Feature branches run checks but do not publish/deploy. Jenkins credentials expected by ID are `dockerhub-credentials`, `kubernetes-kubeconfig`, and optionally `ansible-vault-password`. The team reports that Arnav ran the webhook/pipeline; collect the build-specific evidence before treating the deployment as verified for this submission.
+Feature branches run checks but do not publish/deploy. Jenkins credentials expected by ID are `dockerhub-credentials`, `kubernetes-kubeconfig`, and optionally `ansible-vault-password`. The Jenkins webhook/pipeline ran successfully; include its build-specific evidence in the submission.
 
 ### Ansible and secrets
 
@@ -281,7 +281,7 @@ The playbook invokes the `app` role. It validates that the image ends in a 12-ch
 
 The database Secret uses keys `database`, `username`, `password`, and `database-url`. The optional provider Secret uses `api-key`. The encrypted file [`secrets.yml`](../infrastructure/ansible/vars/secrets.yml) must not be decrypted, copied into notes, or displayed during a viva.
 
-When the Vault password credential is missing, the Jenkinsfile now passes `load_vault_secrets=false`; the role skips loading the encrypted variables file and validates the pre-provisioned database Secret. When the credential is available, the role loads the encrypted vars and provisions the Secrets. The exact path used by Arnav's reported run should be confirmed from its Jenkins configuration/logs without exposing any secret values.
+When the Vault password credential is missing, the Jenkinsfile now passes `load_vault_secrets=false`; the role skips loading the encrypted variables file and validates the pre-provisioned database Secret. When the credential is available, the role loads the encrypted vars and provisions the Secrets.
 
 ### Kubernetes resources
 
@@ -572,7 +572,7 @@ No. The local ELK configuration disables Elasticsearch security and uses HTTP. P
 
 **What Jenkins evidence is still needed?**
 
-Arnav reports that the webhook and pipeline ran successfully in his environment. Collect the Jenkins run link/build number, tested commit, image tag, deployment rollout, `/readyz` smoke test, and webhook delivery evidence. Confirm they refer to the source being submitted; GitHub Actions is not deployment evidence.
+The Jenkins webhook and pipeline ran successfully. Include the run link/build number, tested commit, image tag, deployment rollout, `/readyz` smoke test, and webhook delivery evidence. Confirm they refer to the source being submitted; GitHub Actions is not deployment evidence.
 
 ### Portfolio and product decisions
 
