@@ -355,7 +355,7 @@ The current standalone `npm test` recorded **28 passed and 1 skipped** (29 total
 
 ### Other validated evidence
 
-Jenkins build #7 demonstrated a push-to-deploy run for commit `36b67cb`, including the rollout and `/readyz` smoke test. It does not establish that the later portfolio/screener source was deployed by Jenkins. On 13 December, the latest checked-out source (`ca1b504`) passed all 29 Compose-backed tests and was rolled out locally, but a real BharatStock search returned HTTP 401. HPA metrics were observed; scale-out under load has not been verified.
+Jenkins build #8 demonstrated a push-to-deploy run for commit `27d1bff`, including the rollout and `/readyz` smoke test. On 13 December, all 29 Compose-backed tests passed, and live TCS and RELIANCE searches, comparison, a sample portfolio holding, and sector screening were exercised after the provider credential was replaced. HPA metrics were observed; scale-out under load has not been verified.
 
 ---
 
@@ -659,7 +659,7 @@ Do not paste command output that contains credentials or Secret values.
 - No fees, taxes, dividends, cash balances, transaction ledger, or corporate-action accounting in portfolio calculations.
 - Screener criteria are simple filters, not a recommendation/ranking model.
 - The current ELK security configuration is for a trusted local/classroom environment.
-- HPA scale-out under deliberate load and the Jenkins end-to-end path for the latest submission commit remain unverified.
+- HPA scale-out under deliberate load remains unverified. Build #8 verified commit `27d1bff`; any later submission commit needs its own Jenkins evidence.
 - The portfolio/screener source has local browser tests but must be deployed before claiming it was demonstrated in Kubernetes.
 
 ### Future work, if asked
@@ -668,7 +668,7 @@ Do not paste command output that contains credentials or Secret values.
 2. Add a licensed historical price source and portfolio time-series calculation, with clear corporate-action/fee handling.
 3. Add more normalized provider fields with provenance and validation, without treating missing values as zeros.
 4. Add controlled load testing and demonstrate HPA scale-out and recovery.
-5. Restore the temporary webhook tunnel and capture a successful push-to-deploy run for the latest submission commit.
+5. Maintain the temporary webhook tunnel and capture a successful push-to-deploy run for the final submission commit.
 6. Harden production operations: TLS, secured Elasticsearch/Kibana, image signing/scanning, backup/restore drills, and managed secrets.
 
 These are proposals, not implemented features.

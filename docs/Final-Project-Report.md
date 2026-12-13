@@ -6,7 +6,7 @@
 
 **Team:** Rakshith Srinivasan (IMT2023544); Arnav Oruganty Anshuman (IMT2023078)
 
-**Date:** 12 December 2026
+**Date:** 13 December 2026
 
 ## Introduction
 
@@ -30,17 +30,31 @@ The application is containerized with Docker. Docker Compose supports local deve
 
 The project has unit and integration tests for financial calculations, provider mapping, persistence, API behavior, logging, portfolio calculations, and screening. On 13 December 2026, the Compose-backed suite passed all 29 tests, including the PostgreSQL integration test, on source commit `ca1b504`. Compose configuration, Ansible syntax, Kubernetes YAML parsing, and Kibana saved-object JSON parsing also passed. These checks do not prove end-to-end deployment or provider access.
 
-Jenkins build #7 on 12 December 2026 was triggered by a GitHub push for commit `36b67cb`, built and published its image, deployed through Ansible, and passed the Kubernetes readiness smoke test. It predates the portfolio and screener changes and is not evidence for the latest source. On 13 December, source commit `ca1b504` was built and rolled out locally to Minikube; this manual deployment is distinct from a Jenkins build. A live provider search returned HTTP 401 from BharatStock, so company search, portfolio and screener could not be demonstrated with live data during this verification. A valid replacement key and a new end-to-end check are required.
+Jenkins build #8 on 13 December 2026 was triggered by a GitHub push for commit `27d1bff`, passed all 29 tests and configuration validation, published image `arnavoruganty/investment-research:git-27d1bffdef78`, deployed it through Ansible, and passed the Kubernetes readiness smoke test. A [sanitized excerpt](evidence/jenkins-build-8.txt) records the observed build results. Earlier, a manual local rollout of `ca1b504` returned a provider HTTP 401; after credential rotation, a fresh live TCS search and TCS/RELIANCE company loads succeeded. In an isolated browser, the team verified the trends, a sample portfolio holding, two-company comparison, and a sector screener match. These observations apply to the tested build and provider responses at that time, not a guarantee of future market-data availability.
+
+![Jenkins build 8 showing the GitHub push trigger and checked-out revision](evidence/jenkins-build.png)
 
 ### Captured application evidence
 
 ![Initial screen of the application deployed from source ca1b504; no company data is loaded](evidence/application-start.png)
 
-The screenshot shows the actual deployed application's initial state, not a successful company lookup. It contains no user holdings or credentials. Final Jenkins and populated application screenshots remain to be captured after their respective flows are verified.
+The screenshot shows the actual deployed application's initial state before a company lookup.
+
+![Live TCS company analysis and end-of-day quote](evidence/application-company.png)
+
+![Annual financial trends for TCS](evidence/application-trends.png)
+
+![TCS and Reliance comparison](evidence/application-comparison.png)
+
+![Sector screener matching TCS among loaded companies](evidence/application-screener.png)
+
+![Portfolio tracker with an illustrative ten-share TCS position](evidence/application-portfolio.png)
+
+Portfolio quantity and purchase price in this screenshot are sample inputs, not a real holding. Company values are provider results, with the quote date shown in the app. Screenshots contain no credentials.
 
 ![Kibana operations dashboard displaying indexed HTTP requests and the failed provider search](evidence/kibana-operations.png)
 
-On 13 December the Kubernetes ELK stack was deployed, six saved objects were imported, and `npm run demo:preflight` verified indexed HTTP events and the dashboard. The screenshot includes the actual failed search, rather than presenting it as a successful provider request.
+On 13 December the Kubernetes ELK stack was deployed, six saved objects were imported, and `npm run demo:preflight` verified indexed HTTP events and the dashboard. The screenshot includes the earlier failed search, rather than presenting it as a successful provider request.
 
 ## Scope and Limitations
 
@@ -48,7 +62,7 @@ Quotes are the provider's latest available values and are not a live feed. Provi
 
 ## Conclusion
 
-FinScope combines an Indian-company research workflow with practical software-production engineering. Its source implements company search, financial analysis, comparison, portfolio tracking, and screening alongside automated testing, containerization, deployment automation, Kubernetes, and observability. Completing the live provider and latest-source deployment checks is necessary before presenting the full workflow as verified.
+FinScope combines an Indian-company research workflow with practical software-production engineering. Its source implements company search, financial analysis, comparison, portfolio tracking, and screening alongside automated testing, containerization, deployment automation, Kubernetes, and observability. The tested workflow links a GitHub push to a Jenkins build and Kubernetes deployment, with application requests visible in Kibana.
 
 ## References
 
