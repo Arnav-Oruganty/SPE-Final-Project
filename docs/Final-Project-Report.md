@@ -28,9 +28,19 @@ The application is containerized with Docker. Docker Compose supports local deve
 
 ## Testing and Demonstration
 
-The project has unit and integration tests for financial calculations, provider mapping, persistence, API behavior, logging, portfolio calculations, and screening. The standalone test run passed 28 tests; its PostgreSQL integration test requires a database URL. The Compose-backed test run passed all 29 tests, including the PostgreSQL integration test. The GitHub Actions workflow also passed on the submitted main-branch code.
+The project has unit and integration tests for financial calculations, provider mapping, persistence, API behavior, logging, portfolio calculations, and screening. On 13 December 2026, the Compose-backed suite passed all 29 tests, including the PostgreSQL integration test, on source commit `ca1b504`. Compose configuration, Ansible syntax, Kubernetes YAML parsing, and Kibana saved-object JSON parsing also passed. These checks do not prove end-to-end deployment or provider access.
 
-The application and observability components have been exercised in a local Kubernetes environment. The Jenkins webhook and pipeline ran successfully. The presentation can show the application workflow, portfolio and screener, automated tests, deployment, and corresponding operational logs.
+Jenkins build #7 on 12 December 2026 was triggered by a GitHub push for commit `36b67cb`, built and published its image, deployed through Ansible, and passed the Kubernetes readiness smoke test. It predates the portfolio and screener changes and is not evidence for the latest source. On 13 December, source commit `ca1b504` was built and rolled out locally to Minikube; this manual deployment is distinct from a Jenkins build. A live provider search returned HTTP 401 from BharatStock, so company search, portfolio and screener could not be demonstrated with live data during this verification. A valid replacement key and a new end-to-end check are required.
+
+### Captured application evidence
+
+![Initial screen of the application deployed from source ca1b504; no company data is loaded](evidence/application-start.png)
+
+The screenshot shows the actual deployed application's initial state, not a successful company lookup. It contains no user holdings or credentials. Final Jenkins and populated application screenshots remain to be captured after their respective flows are verified.
+
+![Kibana operations dashboard displaying indexed HTTP requests and the failed provider search](evidence/kibana-operations.png)
+
+On 13 December the Kubernetes ELK stack was deployed, six saved objects were imported, and `npm run demo:preflight` verified indexed HTTP events and the dashboard. The screenshot includes the actual failed search, rather than presenting it as a successful provider request.
 
 ## Scope and Limitations
 
@@ -38,7 +48,7 @@ Quotes are the provider's latest available values and are not a live feed. Provi
 
 ## Conclusion
 
-FinScope combines an Indian-company research workflow with practical software-production engineering. It provides company search, financial analysis, comparison, portfolio tracking, and screening, supported by automated testing, containerization, deployment automation, Kubernetes, and observability. The result is a cohesive platform that can be demonstrated from user-facing analysis through to its deployment and operational monitoring.
+FinScope combines an Indian-company research workflow with practical software-production engineering. Its source implements company search, financial analysis, comparison, portfolio tracking, and screening alongside automated testing, containerization, deployment automation, Kubernetes, and observability. Completing the live provider and latest-source deployment checks is necessary before presenting the full workflow as verified.
 
 ## References
 

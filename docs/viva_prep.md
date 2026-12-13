@@ -65,7 +65,7 @@ The implementation report at [`Final-Project-Report.md`](./Final-Project-Report.
 
 ### Course-criteria summary
 
-The report maps the project to the rubric categories: working project (20 marks), advanced features (3 marks), innovation (2 marks), and domain-specific project (5 marks). The implementation provides evidence for the application, CI, Ansible/Vault, HPA configuration, finance-specific workflows, and observability. The Jenkins run is team-reported but needs its build-specific evidence attached; a deliberate HPA load/scale-out demonstration remains optional future evidence.
+The report maps the project to the rubric categories: working project (20 marks), advanced features (3 marks), innovation (2 marks), and domain-specific project (5 marks). Jenkins build #7 verified commit `36b67cb` through rollout and readiness, but the newer submission source still needs its own Jenkins run and captured evidence. A deliberate HPA load/scale-out demonstration remains unverified.
 
 ---
 
@@ -355,7 +355,7 @@ The current standalone `npm test` recorded **28 passed and 1 skipped** (29 total
 
 ### Other validated evidence
 
-The existing report records local Minikube rollouts/readiness, PostgreSQL PVC binding, ELK event ingestion, Kibana saved object import, HPA metrics availability, configuration validation, and a passing demo preflight. Those observations do not prove Jenkins push-to-deploy or HPA scale-out under load.
+Jenkins build #7 demonstrated a push-to-deploy run for commit `36b67cb`, including the rollout and `/readyz` smoke test. It does not establish that the later portfolio/screener source was deployed by Jenkins. On 13 December, the latest checked-out source (`ca1b504`) passed all 29 Compose-backed tests and was rolled out locally, but a real BharatStock search returned HTTP 401. HPA metrics were observed; scale-out under load has not been verified.
 
 ---
 
@@ -659,7 +659,7 @@ Do not paste command output that contains credentials or Secret values.
 - No fees, taxes, dividends, cash balances, transaction ledger, or corporate-action accounting in portfolio calculations.
 - Screener criteria are simple filters, not a recommendation/ranking model.
 - The current ELK security configuration is for a trusted local/classroom environment.
-- HPA scale-out under deliberate load and the Jenkins end-to-end path remain unverified.
+- HPA scale-out under deliberate load and the Jenkins end-to-end path for the latest submission commit remain unverified.
 - The portfolio/screener source has local browser tests but must be deployed before claiming it was demonstrated in Kubernetes.
 
 ### Future work, if asked
@@ -668,7 +668,7 @@ Do not paste command output that contains credentials or Secret values.
 2. Add a licensed historical price source and portfolio time-series calculation, with clear corporate-action/fee handling.
 3. Add more normalized provider fields with provenance and validation, without treating missing values as zeros.
 4. Add controlled load testing and demonstrate HPA scale-out and recovery.
-5. Finish Jenkins webhook/credentials setup and capture a successful push-to-deploy run.
+5. Restore the temporary webhook tunnel and capture a successful push-to-deploy run for the latest submission commit.
 6. Harden production operations: TLS, secured Elasticsearch/Kibana, image signing/scanning, backup/restore drills, and managed secrets.
 
 These are proposals, not implemented features.
