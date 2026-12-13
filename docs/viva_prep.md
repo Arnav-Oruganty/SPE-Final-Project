@@ -52,20 +52,20 @@ Be precise about the difference between source code existing and a requirement b
 |---|---|
 | Search, company detail, metrics, annual trends, and comparison | Implemented in the application. Live search requires a valid provider key and provider coverage. |
 | Browser-local portfolio and screener | Implemented and browser-tested with synthetic local data. The local browser smoke test covered filters, updating/removing holdings, persistence after reload, quote/date presentation, navigation to fundamentals, and mobile width. |
-| Portfolio in Minikube | Do **not** claim it is deployed there unless you deploy and verify the current image/source. The portfolio work was validated against the local app, not the previously deployed Minikube application. |
+| Portfolio in Minikube | Build #8 deployed the current product code; a sample holding and screener were exercised in an isolated browser against that deployment on 13 December. |
 | PostgreSQL persistence | Implemented with versioned migrations, freshness expiry, and integration tests. A direct `npm test` without `TEST_DATABASE_URL` skips the database integration test. |
 | Docker Compose and database-backed test path | Implemented. Compose supplies PostgreSQL and a test service; use it for the integration test. |
 | Kubernetes and observability | The local Minikube application, PostgreSQL, ELK workloads, indexed HTTP events, and Kibana dashboard were verified previously. The preflight script checks these existing resources; it does not deploy them. |
 | HPA | Configured for CPU utilization. Metrics were observed during verification, but a deliberate load-driven scale-out test was not performed. Do not claim scale-out evidence without running that test. |
 | GitHub Actions | Workflow is configured for pushes and pull requests with PostgreSQL-backed tests. [Run 26](https://github.com/Arnav-Oruganty/SPE-Final-Project/actions/runs/48983436150) passed on `main` at commit `9cf0fb1`. |
 | Jenkins | The webhook and pipeline ran successfully. Include the build link/number, tested commit, published image, rollout, and smoke-test evidence with the submission. |
-| Submission evidence | Team names/IDs are now in the report. Final application screenshots and Jenkins/Kubernetes evidence still need to be added. |
+| Submission evidence | Team names/IDs, application screenshots, Kibana evidence, and Jenkins build #8 evidence are included in the report. Confirm the final commit's Jenkins run before submission. |
 
 The implementation report at [`Final-Project-Report.md`](./Final-Project-Report.md) contains the project-status wording and course-criteria mapping. Update it if you complete new verification before the viva.
 
 ### Course-criteria summary
 
-The report maps the project to the rubric categories: working project (20 marks), advanced features (3 marks), innovation (2 marks), and domain-specific project (5 marks). Jenkins build #7 verified commit `36b67cb` through rollout and readiness, but the newer submission source still needs its own Jenkins run and captured evidence. A deliberate HPA load/scale-out demonstration remains unverified.
+The report maps the project to the rubric categories: working project (20 marks), advanced features (3 marks), innovation (2 marks), and domain-specific project (5 marks). Jenkins build #8 verified commit `27d1bff` through rollout and readiness, and the updated product flows were exercised against that deployment. A deliberate HPA load/scale-out demonstration remains unverified.
 
 ---
 
@@ -351,7 +351,7 @@ The current standalone `npm test` recorded **28 passed and 1 skipped** (29 total
 - `server.test.js`: request IDs, health/readiness, query-log behavior, provider wiring/errors, cache behavior, validation, compare behavior, and no fake-data fallback.
 - `logger.test.js`: JSON stdout and configured log-file output.
 - `portfolio.test.js`: local storage validation, upsert, invalid quantity/cost handling, missing quotes, numeric limits, screening, and malformed saved state.
-- Browser smoke check: manual/automated browser interaction with synthetic local data; not a provider or live-market test.
+- Browser smoke check: live provider searches and company loads, comparison, a sample local holding, and screener interaction were exercised against the Kubernetes deployment on 13 December.
 
 ### Other validated evidence
 
@@ -660,7 +660,7 @@ Do not paste command output that contains credentials or Secret values.
 - Screener criteria are simple filters, not a recommendation/ranking model.
 - The current ELK security configuration is for a trusted local/classroom environment.
 - HPA scale-out under deliberate load remains unverified. Build #8 verified commit `27d1bff`; any later submission commit needs its own Jenkins evidence.
-- The portfolio/screener source has local browser tests but must be deployed before claiming it was demonstrated in Kubernetes.
+- Portfolio and screener were demonstrated against build #8; recheck the latest deployed revision before presenting.
 
 ### Future work, if asked
 
