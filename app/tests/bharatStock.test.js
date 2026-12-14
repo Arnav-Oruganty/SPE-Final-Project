@@ -43,4 +43,8 @@ test('screens the market with combined provider filters and preserves pagination
   assert.equal(requestUrl.searchParams.get('page'), '2');
   assert.equal(result.data[0].ticker, 'ICICIBANK');
   assert.deepEqual(result.pagination, { page: 2, totalPages: 3, totalItems: 45 });
+  for (const sector of ['financial services', 'FINANCIAL SERVICES', 'fInAnCiAl SeRvIcEs']) {
+    await provider.screenStocks({ sector, minRevenueGrowth: null, minReturnOnEquity: null, maxPeRatio: null });
+    assert.equal(requestUrl.searchParams.get('sector'), 'Financial Services');
+  }
 });

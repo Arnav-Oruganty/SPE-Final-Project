@@ -434,8 +434,12 @@ function renderScreener() {
     + `<button type="button" data-screen-ticker="${escapeHtml(company.ticker)}" data-screen-action="details">View details</button> `
     + `<button type="button" data-screen-ticker="${escapeHtml(company.ticker)}" data-screen-action="compare">Add to comparison</button> `
     + `<button type="button" data-screen-ticker="${escapeHtml(company.ticker)}" data-screen-action="portfolio">Add to portfolio</button></article>`
-  )).join('') + (pagination.page > 1 ? `<button type="button" data-screen-page="${pagination.page - 1}">Previous page</button>` : '')
-    + (pagination.page < pagination.totalPages ? `<button type="button" data-screen-page="${pagination.page + 1}">Next page</button>` : '');
+  )).join('') + (pagination.totalPages > 1
+    ? `<nav class="screen-pagination" aria-label="Search results pages">`
+      + `<button type="button" data-screen-page="${pagination.page - 1}" ${pagination.page <= 1 ? 'disabled' : ''}><span aria-hidden="true">&#8592;</span> Previous</button>`
+      + `<span class="screen-page-label">Page ${pagination.page} of ${pagination.totalPages}</span>`
+      + `<button type="button" data-screen-page="${pagination.page + 1}" ${pagination.page >= pagination.totalPages ? 'disabled' : ''}>Next <span aria-hidden="true">&#8594;</span></button></nav>`
+    : '');
 }
 
 function renderPortfolio() {

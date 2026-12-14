@@ -1,6 +1,8 @@
 const TTL = 24 * 60 * 60 * 1000;
 const number = (value) => value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
 const crores = (value) => { const amount = number(value); return amount === null ? null : amount / 10000000; };
+// BharatStock requires the sector's display capitalization for exact matches.
+const sectorName = (value) => value.toLowerCase().replace(/\p{L}[\p{L}\p{M}]*/gu, (word) => word[0].toUpperCase() + word.slice(1));
 
 class BharatStockProvider {
   constructor(key, { fetchImpl = fetch, now = () => Date.now() } = {}) {
@@ -35,7 +37,7 @@ class BharatStockProvider {
 
   async screenStocks(criteria, page = 1) {
     const params = new URLSearchParams({ page: String(page), page_size: '20' });
-    if (criteria.sector) params.set('sector', criteria.sector);
+    if (criteria.sector) params.set('sector', sectorName(criteria.sector));
     if (criteria.minRevenueGrowth !== null) params.append('filter', `revenue_growth_yoy.gte.${criteria.minRevenueGrowth}`);
     if (criteria.minReturnOnEquity !== null) params.append('filter', `roe.gte.${criteria.minReturnOnEquity}`);
     if (criteria.maxPeRatio !== null) params.append('filter', `pe_ratio.lte.${criteria.maxPeRatio}`);
