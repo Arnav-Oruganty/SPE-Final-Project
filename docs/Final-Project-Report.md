@@ -32,7 +32,19 @@ The project has unit and integration tests for financial calculations, provider 
 
 Jenkins build #8 on 13 December 2026 was triggered by a GitHub push for commit `27d1bff`, passed all 29 tests and configuration validation, published image `arnavoruganty/investment-research:git-27d1bffdef78`, deployed it through Ansible, and passed the Kubernetes readiness smoke test. A [sanitized excerpt](evidence/jenkins-build-8.txt) records the observed build results. Earlier, a manual local rollout of `ca1b504` returned a provider HTTP 401; after credential rotation, a fresh live TCS search and TCS/RELIANCE company loads succeeded. In an isolated browser, the team verified the trends, a sample portfolio holding, two-company comparison, and a sector screener match. These observations apply to the tested build and provider responses at that time, not a guarantee of future market-data availability.
 
+Subsequent Jenkins build #10 verified commit `1a3e8c4` with all 29 tests passing, deployed image `arnavoruganty/investment-research:git-1a3e8c42b49f`, and passed the readiness smoke test. Its [sanitized log excerpt](evidence/jenkins-build-10.txt) records the trigger, test counts, image, and rollout.
+
 ![Jenkins build 8 showing the GitHub push trigger and checked-out revision](evidence/jenkins-build.png)
+
+![Kubernetes application and ELK pods, bound database volume, and HPA metrics](evidence/kubernetes-resources.png)
+
+The Kubernetes resource screenshot was captured on 14 December 2026. It shows two ready application replicas, the database and observability pods, the bound 2 GiB claim, and CPU metrics for the configured HPA.
+
+![Kubernetes HPA and six running application pods during a bounded CPU load test](evidence/kubernetes-autoscaling.png)
+
+On 14 December, two CPU-intensive processes ran inside the original application pods for two minutes. The HPA observed 290% CPU utilization relative to the requested CPU, against a 70% target, and scaled the application from two to six ready replicas. After the load stopped and the stabilization period elapsed, it returned to two ready replicas. This was a synthetic CPU test, not a user-traffic benchmark.
+
+![HPA and application pods returned to two replicas after load stopped](evidence/kubernetes-scale-down.png)
 
 ### Captured application evidence
 
@@ -58,7 +70,7 @@ On 13 December the Kubernetes ELK stack was deployed, six saved objects were imp
 
 ## Scope and Limitations
 
-Quotes are the provider's latest available values and are not a live feed. Provider data may be incomplete, delayed, or unavailable for some companies. Holdings are local to the browser and are not synchronized across devices. The portfolio does not model fees, taxes, dividends, cash flows, or daily price history. HPA configuration and metrics have been observed, but a deliberate load-driven scale-out demonstration is not included.
+Quotes are the provider's latest available values and are not a live feed. Provider data may be incomplete, delayed, or unavailable for some companies. Holdings are local to the browser and are not synchronized across devices. The portfolio does not model fees, taxes, dividends, cash flows, or daily price history. The HPA scale-out was tested using synthetic CPU load, not a production traffic benchmark.
 
 ## Conclusion
 

@@ -56,16 +56,16 @@ Be precise about the difference between source code existing and a requirement b
 | PostgreSQL persistence | Implemented with versioned migrations, freshness expiry, and integration tests. A direct `npm test` without `TEST_DATABASE_URL` skips the database integration test. |
 | Docker Compose and database-backed test path | Implemented. Compose supplies PostgreSQL and a test service; use it for the integration test. |
 | Kubernetes and observability | The local Minikube application, PostgreSQL, ELK workloads, indexed HTTP events, and Kibana dashboard were verified previously. The preflight script checks these existing resources; it does not deploy them. |
-| HPA | Configured for CPU utilization. Metrics were observed during verification, but a deliberate load-driven scale-out test was not performed. Do not claim scale-out evidence without running that test. |
+| HPA | A bounded synthetic CPU test on 14 December 2026 increased the application from two to six ready pods; after stabilization it returned to two. The screenshot records 290% utilization against a 70% target. |
 | GitHub Actions | Workflow is configured for pushes and pull requests with PostgreSQL-backed tests. [Run 26](https://github.com/Arnav-Oruganty/SPE-Final-Project/actions/runs/48983436150) passed on `main` at commit `9cf0fb1`. |
 | Jenkins | The webhook and pipeline ran successfully. Include the build link/number, tested commit, published image, rollout, and smoke-test evidence with the submission. |
-| Submission evidence | Team names/IDs, application screenshots, Kibana evidence, and Jenkins build #8 evidence are included in the report. Confirm the final commit's Jenkins run before submission. |
+| Submission evidence | Team names/IDs, application screenshots, Kibana, Kubernetes resources, and Jenkins build #8 evidence are included in the report. Confirm the final commit's Jenkins run before submission. |
 
 The implementation report at [`Final-Project-Report.md`](./Final-Project-Report.md) contains the project-status wording and course-criteria mapping. Update it if you complete new verification before the viva.
 
 ### Course-criteria summary
 
-The report maps the project to the rubric categories: working project (20 marks), advanced features (3 marks), innovation (2 marks), and domain-specific project (5 marks). Jenkins build #8 verified commit `27d1bff` through rollout and readiness, and the updated product flows were exercised against that deployment. A deliberate HPA load/scale-out demonstration remains unverified.
+The report maps the project to the rubric categories: working project (20 marks), advanced features (3 marks), innovation (2 marks), and domain-specific project (5 marks). Jenkins build #8 verified commit `27d1bff` through rollout and readiness, and the updated product flows were exercised against that deployment. A bounded synthetic CPU test subsequently demonstrated HPA scale-out from two to six pods.
 
 ---
 
@@ -355,7 +355,7 @@ The current standalone `npm test` recorded **28 passed and 1 skipped** (29 total
 
 ### Other validated evidence
 
-Jenkins build #8 demonstrated a push-to-deploy run for commit `27d1bff`, including the rollout and `/readyz` smoke test. On 13 December, all 29 Compose-backed tests passed, and live TCS and RELIANCE searches, comparison, a sample portfolio holding, and sector screening were exercised after the provider credential was replaced. HPA metrics were observed; scale-out under load has not been verified.
+Jenkins build #8 demonstrated a push-to-deploy run for commit `27d1bff`, including the rollout and `/readyz` smoke test. On 13 December, all 29 Compose-backed tests passed, and live TCS and RELIANCE searches, comparison, a sample portfolio holding, and sector screening were exercised after the provider credential was replaced. On 14 December, a two-minute synthetic CPU load on the original pods led the HPA to scale from two to six ready pods.
 
 ---
 
@@ -556,7 +556,7 @@ It targets average CPU utilization of 70%, with two to six app replicas. It need
 
 **Was scale-out verified?**
 
-Metrics were available and an HPA reading was observed; a deliberate load-driven scale-out test was not completed. State that limitation clearly.
+A two-minute synthetic CPU load on the original application pods increased observed CPU to 290% of request against a 70% target, and the HPA scaled from two to six ready pods. After the load stopped and the stabilization window elapsed, it returned to two ready pods. This was a CPU stress test, not a production traffic benchmark.
 
 **Why Filebeat, Logstash, Elasticsearch, and Kibana?**
 
@@ -659,7 +659,7 @@ Do not paste command output that contains credentials or Secret values.
 - No fees, taxes, dividends, cash balances, transaction ledger, or corporate-action accounting in portfolio calculations.
 - Screener criteria are simple filters, not a recommendation/ranking model.
 - The current ELK security configuration is for a trusted local/classroom environment.
-- HPA scale-out under deliberate load remains unverified. Build #8 verified commit `27d1bff`; any later submission commit needs its own Jenkins evidence.
+- HPA scale-out was verified with synthetic CPU load; it was not a realistic traffic benchmark. Build #8 verified commit `27d1bff`; any later submission commit needs its own Jenkins evidence.
 - Portfolio and screener were demonstrated against build #8; recheck the latest deployed revision before presenting.
 
 ### Future work, if asked
@@ -667,7 +667,7 @@ Do not paste command output that contains credentials or Secret values.
 1. Add authentication and server-side per-user portfolio persistence with access controls and an explicit privacy policy.
 2. Add a licensed historical price source and portfolio time-series calculation, with clear corporate-action/fee handling.
 3. Add more normalized provider fields with provenance and validation, without treating missing values as zeros.
-4. Add controlled load testing and demonstrate HPA scale-out and recovery.
+4. Add representative traffic benchmarking, beyond the synthetic CPU scale-out and recovery test.
 5. Maintain the temporary webhook tunnel and capture a successful push-to-deploy run for the final submission commit.
 6. Harden production operations: TLS, secured Elasticsearch/Kibana, image signing/scanning, backup/restore drills, and managed secrets.
 
