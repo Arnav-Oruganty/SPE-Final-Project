@@ -56,7 +56,6 @@ The project demonstrates the required software-production workflow:
 
 For a concise course demonstration, show a passing test run, the Jenkins stages for a pushed commit, the new commit-tagged Docker image, the Kubernetes Deployment rollout and ready pods, the refreshed app, and the Kibana dashboard with the correlated HTTP request logs. Do not use a real provider key in screenshots or terminal recordings.
 
-The submission report is maintained in `docs/Final-Project-Report.md`. To regenerate its DOCX (including local evidence images), install `python-docx` and `Markdown` in a Python environment and run `python scripts/generate-report.py`.
 
 To verify the webhook-independent Kubernetes and observability portions before presenting, run `npm run demo:preflight` with `kubectl` pointed at the deployed cluster. It checks application and database readiness, confirms HTTP request events are indexed, and verifies that the Kibana dashboard is imported. It does not deploy resources or call the financial-data provider; its smoke requests do generate application log events. Then port-forward the app and Kibana in separate terminals:
 

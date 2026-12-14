@@ -5,3 +5,9 @@ node_modules/
 coverage/
 logs/
 .DS_Store
+
+# Local submission materials
+/docs/
+/FinalProjectGuidelinesAndEvaluationCriteria.pdf
+/Investment_Research_Analytics_Platform_Project_Document.docx
+/scripts/generate-report.py
