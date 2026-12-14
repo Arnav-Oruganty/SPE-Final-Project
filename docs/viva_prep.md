@@ -51,8 +51,8 @@ Be precise about the difference between source code existing and a requirement b
 | Area | Accurate status to present |
 |---|---|
 | Search, company detail, metrics, annual trends, and comparison | Implemented in the application. Live search requires a valid provider key and provider coverage. |
-| Browser-local portfolio and screener | Implemented and browser-tested with synthetic local data. The local browser smoke test covered filters, updating/removing holdings, persistence after reload, quote/date presentation, navigation to fundamentals, and mobile width. |
-| Portfolio in Minikube | Build #8 deployed the current product code; a sample holding and screener were exercised in an isolated browser against that deployment on 13 December. |
+| Portfolio and screener | Holdings remain browser-local. The screener queries BharatStock's market-wide provider endpoint; its figures may differ from the app's annual calculations. |
+| Portfolio in Minikube | Build #8 deployed the earlier product code; a sample holding and the previous local-only screener were exercised on 13 December. The new market-wide screener needs a fresh deployment check. |
 | PostgreSQL persistence | Implemented with versioned migrations, freshness expiry, and integration tests. A direct `npm test` without `TEST_DATABASE_URL` skips the database integration test. |
 | Docker Compose and database-backed test path | Implemented. Compose supplies PostgreSQL and a test service; use it for the integration test. |
 | Kubernetes and observability | The local Minikube application, PostgreSQL, ELK workloads, indexed HTTP events, and Kibana dashboard were verified previously. The preflight script checks these existing resources; it does not deploy them. |
@@ -92,9 +92,9 @@ The user loads companies and adds them to the comparison. The API accepts up to 
 
 The user selects a company already loaded in the page, enters the **total** share quantity and average purchase price, and saves it. The browser stores a company snapshot and holding in local storage. Saving the same ticker replaces its saved quantity, cost basis, and company snapshot; it does not increment the position.
 
-### D. Screen loaded companies
+### D. Screen the market
 
-The user enters one or more explicit filters: sector contains, minimum revenue growth, minimum ROE, or maximum positive P/E. Every active numeric requirement must be satisfied. A missing metric does not pass that requirement. The results are alphabetized matches, not a score, ranking, or recommendation.
+The user enters one or more explicit filters: exact sector, minimum revenue growth, minimum ROE, or maximum positive P/E. The API sends the combined conditions to BharatStock's market-wide screener and displays paginated results. Missing metrics do not satisfy active filters. Provider-computed metrics can differ from the app's annual calculations; matches are not personalized recommendations.
 
 ### E. Observe a request
 
@@ -195,12 +195,12 @@ If a quote is unavailable, the holding remains visible but is excluded from quot
 
 ### Screener logic
 
-- Sector matching is case-insensitive substring matching.
+- Sector uses the provider's exact sector name, such as `Financial Services`.
 - Minimum growth and minimum ROE are inclusive lower bounds.
 - Maximum P/E is an inclusive upper bound and must be positive.
 - Missing values fail an active numeric criterion.
-- A company must have been loaded through search or be in the browser-local portfolio.
-- Results are sorted by company name; no ranking model or recommendation engine exists.
+- Companies do not need to be loaded first; users can open details or add a result to comparison or a portfolio.
+- Results use the provider's default ordering; no recommendation engine exists.
 
 ### Product boundaries
 
@@ -379,7 +379,7 @@ Jenkins build #8 demonstrated a push-to-deploy run for commit `27d1bff`, includi
 5. Load a second supported company and compare them. Do not overstate the comparison as a forecast or recommendation.
 6. Add a holding with total shares and average purchase price. Explain that re-saving a ticker replaces the saved position.
 7. Explain quote-based value, cost basis, gain/loss, and allocation. Point out that totals exclude holdings with missing quotes.
-8. Set one or more screener requirements, show the matches, and state that results are unranked and only include companies already loaded.
+8. Set one or more screener requirements, show the market-wide matches, and explain that provider screener metrics may differ from annual company calculations.
 9. Use “View fundamentals” to connect a holding back to its annual history. Mention there is no daily price-performance chart.
 10. End with the investment-research disclaimer and browser-local storage boundary.
 
@@ -496,7 +496,7 @@ Share price divided by EPS; EPS is net income divided by shares outstanding afte
 
 **Does the screener rank companies?**
 
-No. It applies explicit criteria, excludes missing data from active criteria, and sorts matches alphabetically.
+It applies explicit criteria and excludes missing data from active criteria. It uses the provider's default ordering rather than a personalized recommendation model.
 
 ### API and reliability
 
@@ -660,7 +660,7 @@ Do not paste command output that contains credentials or Secret values.
 - Screener criteria are simple filters, not a recommendation/ranking model.
 - The current ELK security configuration is for a trusted local/classroom environment.
 - HPA scale-out was verified with synthetic CPU load; it was not a realistic traffic benchmark. Build #8 verified commit `27d1bff`; any later submission commit needs its own Jenkins evidence.
-- Portfolio and screener were demonstrated against build #8; recheck the latest deployed revision before presenting.
+- Portfolio and the earlier loaded-company screener were demonstrated against build #8. Deploy and recheck the market-wide screener before presenting it.
 
 ### Future work, if asked
 

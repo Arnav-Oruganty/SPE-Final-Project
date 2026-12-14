@@ -202,6 +202,32 @@ app.get('/api/search', async (req, res) => {
   }
 });
 app.get('/api/companies', (_req, res) => res.json([]));
+app.get('/api/screener', async (req, res) => {
+  const allowed = new Set(['sector', 'minRevenueGrowth', 'minReturnOnEquity', 'maxPeRatio', 'page']);
+  if (Object.keys(req.query).some((key) => !allowed.has(key)) || Object.values(req.query).some((value) => typeof value !== 'string')) {
+    return res.status(400).json({ error: 'Invalid screening parameters' });
+  }
+  const sector = (req.query.sector || '').trim();
+  if (sector.length > 80 || /[\u0000-\u001f\u007f]/.test(sector)) return res.status(400).json({ error: 'Invalid sector' });
+  const values = {};
+  for (const name of ['minRevenueGrowth', 'minReturnOnEquity', 'maxPeRatio']) {
+    const raw = req.query[name];
+    if (raw === undefined || raw === '') { values[name] = null; continue; }
+    if (!/^-?\d+(?:\.\d+)?$/.test(raw) || !Number.isFinite(Number(raw)) || Math.abs(Number(raw)) > 1000000 || (name === 'maxPeRatio' && Number(raw) <= 0)) {
+      return res.status(400).json({ error: `Invalid ${name}` });
+    }
+    values[name] = Number(raw);
+  }
+  if (!sector && Object.values(values).every((value) => value === null)) return res.status(400).json({ error: 'Enter at least one screening requirement' });
+  const page = Number(req.query.page || 1);
+  if (!Number.isInteger(page) || page < 1 || page > 1000) return res.status(400).json({ error: 'Invalid page' });
+  if (!app.locals.dataProvider) return res.status(503).json({ error: 'BharatStock API key is not configured' });
+  try {
+    return res.json(await app.locals.dataProvider.screenStocks({ sector, ...values }, page));
+  } catch (error) {
+    return providerFailure(res, error, req.requestId);
+  }
+});
 app.get('/api/companies/:ticker', async (req, res) => {
   const ticker = req.params.ticker.toUpperCase();
   if (!/^[A-Z0-9.-]{1,15}$/.test(ticker)) {

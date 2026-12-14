@@ -182,6 +182,19 @@ test('validates company search and requires a provider', async () => {
   assert.match(results.error, /not configured/);
 });
 
+test('validates screening criteria and forwards bounded filters to the provider', async () => {
+  const invalid = await fetch(`${baseUrl}/api/screener?maxPeRatio=-1`);
+  const empty = await fetch(`${baseUrl}/api/screener`);
+  assert.equal(invalid.status, 400);
+  assert.equal(empty.status, 400);
+  app.locals.dataProvider = { screenStocks: async (criteria, page) => ({ criteria, page }) };
+  try {
+    const response = await fetch(`${baseUrl}/api/screener?sector=Financial%20Services&minRevenueGrowth=4&minReturnOnEquity=10&maxPeRatio=25&page=2`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { criteria: { sector: 'Financial Services', minRevenueGrowth: 4, minReturnOnEquity: 10, maxPeRatio: 25 }, page: 2 });
+  } finally { app.locals.dataProvider = null; }
+});
+
 test('uses provider search results to load companies outside the demo fixture', async () => {
   const dynamicCompany = structuredClone(fixtureCompany);
   dynamicCompany.identity.ticker = 'XYZ';

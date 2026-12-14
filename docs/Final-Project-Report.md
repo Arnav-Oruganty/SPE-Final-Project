@@ -18,7 +18,7 @@ The platform is intended as a research aid, not as investment advice or a tradin
 
 Users can search for supported companies, review their available annual financial statements, and explore trends and calculated metrics. They can compare companies using the same definitions, helping make differences in available data and performance easier to see.
 
-FinScope also includes a browser-local portfolio tracker and a requirement-based screener. A user can record holdings and view quote-based value, allocation, and indicative gain or loss. The screener filters companies already loaded in the session using explicit requirements such as sector, revenue growth, return on equity, and P/E. Portfolio information stays in that browser; the platform does not provide accounts, trading, or personalized recommendations.
+FinScope also includes a browser-local portfolio tracker and a requirement-based market-wide screener. A user can record holdings and view quote-based value, allocation, and indicative gain or loss. The screener queries BharatStock for listed companies matching explicit sector, revenue-growth, ROE, and P/E requirements; its provider-calculated figures can differ from the app's annual-statement calculations. Portfolio information stays in that browser; the platform does not provide accounts, trading, or personalized recommendations.
 
 ## How It Is Built
 
@@ -58,7 +58,7 @@ The screenshot shows the actual deployed application's initial state before a co
 
 ![TCS and Reliance comparison](evidence/application-comparison.png)
 
-![Sector screener matching TCS among loaded companies](evidence/application-screener.png)
+![Earlier local-only screener demonstration, before market-wide screening was added](evidence/application-screener.png)
 
 ![Portfolio tracker with an illustrative ten-share TCS position](evidence/application-portfolio.png)
 

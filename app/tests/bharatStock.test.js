@@ -30,3 +30,17 @@ test('rejects quota errors without exposing the key', async () => {
   const provider = new BharatStockProvider('secret', { fetchImpl: async () => ({ ok: false, status: 429 }) });
   await assert.rejects(provider.searchCompanies('TCS'), (error) => error.statusCode === 429 && !error.message.includes('secret'));
 });
+
+test('screens the market with combined provider filters and preserves pagination', async () => {
+  let requestUrl;
+  const provider = new BharatStockProvider('secret', { fetchImpl: async (url) => {
+    requestUrl = new URL(url);
+    return { ok: true, json: async () => ({ data: [{ symbol: 'ICICIBANK', company_name: 'ICICI Bank', sector: 'Financial Services', roe: 15, pe_ratio: 20, revenue_growth_yoy: 5 }], pagination: { total_pages: 3, total_items: 45 } }) };
+  } });
+  const result = await provider.screenStocks({ sector: 'Financial Services', minRevenueGrowth: 4, minReturnOnEquity: 10, maxPeRatio: 25 }, 2);
+  assert.deepEqual(requestUrl.searchParams.getAll('filter'), ['revenue_growth_yoy.gte.4', 'roe.gte.10', 'pe_ratio.lte.25']);
+  assert.equal(requestUrl.searchParams.get('sector'), 'Financial Services');
+  assert.equal(requestUrl.searchParams.get('page'), '2');
+  assert.equal(result.data[0].ticker, 'ICICIBANK');
+  assert.deepEqual(result.pagination, { page: 2, totalPages: 3, totalItems: 45 });
+});

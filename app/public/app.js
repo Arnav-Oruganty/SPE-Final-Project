@@ -3,6 +3,8 @@ let current;
 let selected = [];
 let portfolioHoldings = [];
 let screenCriteria = null;
+let screenResults = null;
+let screenRequestId = 0;
 let portfolioMessage = '';
 let portfolioMessageIsError = false;
 
@@ -151,9 +153,11 @@ async function loadCompany(ticker) {
     render();
     renderScreener();
     message.textContent = `${company.identity.name} loaded.`;
+    return company;
   } catch (requestError) {
     message.textContent = 'Could not load this company. Check the API key, quota and annual statement availability.';
     console.error('Failed to load company', requestError);
+    return null;
   }
 }
 
@@ -356,22 +360,60 @@ function applyScreen(event) {
     minReturnOnEquity: document.querySelector('#screen-roe').value,
     maxPeRatio: document.querySelector('#screen-pe').value
   };
-  renderScreener();
+  runScreen(1);
 }
 
 function clearScreen() {
   document.querySelector('#screener-form').reset();
   screenCriteria = null;
+  screenResults = null;
+  screenRequestId += 1;
   renderScreener();
 }
 
-function reviewScreenMatch(event) {
-  const button = event.target.closest('button[data-review-ticker]');
+async function reviewScreenMatch(event) {
+  const pageButton = event.target.closest('button[data-screen-page]');
+  if (pageButton) { await runScreen(Number(pageButton.dataset.screenPage)); return; }
+  const button = event.target.closest('button[data-screen-ticker]');
   if (!button) return;
-  const company = companies.find((item) => item.identity.ticker === button.dataset.reviewTicker);
-  if (!company) return;
-  selectCompany(company);
-  document.querySelector('#company-head').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  button.disabled = true;
+  const company = await loadCompany(button.dataset.screenTicker);
+  button.disabled = false;
+  if (!company) {
+    document.querySelector('#screener-message').textContent = `Could not load ${button.dataset.screenTicker}. Check provider availability and try again.`;
+    return;
+  }
+  if (button.dataset.screenAction === 'compare') {
+    if (!selected.some((item) => item.identity.ticker === company.identity.ticker)) selected.push(company);
+    compare();
+    document.querySelector('#comparison').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else if (button.dataset.screenAction === 'portfolio') {
+    document.querySelector('#portfolio').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else {
+    document.querySelector('#company-head').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+async function runScreen(page) {
+  const message = document.querySelector('#screener-message');
+  const results = document.querySelector('#screener-results');
+  const requestId = ++screenRequestId;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(screenCriteria)) if (value !== '') params.set(key, value);
+  params.set('page', String(page));
+  screenResults = null;
+  results.innerHTML = '';
+  message.textContent = 'Searching the market...';
+  try {
+    const response = await fetch(`/api/screener?${params}`);
+    const body = await response.json();
+    if (requestId !== screenRequestId) return;
+    if (!response.ok) throw new Error(body.error || 'Unable to screen the market');
+    screenResults = body;
+    renderScreener();
+  } catch (error) {
+    if (requestId === screenRequestId) message.textContent = error.message || 'Unable to screen the market.';
+  }
 }
 
 function renderScreener() {
@@ -379,25 +421,21 @@ function renderScreener() {
   const results = document.querySelector('#screener-results');
   results.innerHTML = '';
   if (!screenCriteria) {
-    message.textContent = companies.length
-      ? 'Enter at least one requirement to screen the companies loaded in this browser session.'
-      : 'Search and load companies before screening.';
+    message.textContent = 'Enter at least one requirement to find matching listed companies.';
     return;
   }
-
-  try {
-    const matches = portfolio.screenCompanies(companies, screenCriteria);
-    message.textContent = `${matches.length} of ${companies.length} loaded companies match all entered requirements. Results are not ranked or investment advice.`;
-    results.innerHTML = matches.map((company) => (
-      `<article class="screen-result"><h3>${escapeHtml(company.identity.name)}</h3>`
-      + `<p>${escapeHtml(company.identity.ticker)} · ${escapeHtml(company.identity.sector || 'Sector unavailable')}</p>`
-      + `<p>Revenue growth: ${pct(company.metrics.growth.revenueGrowth)} · ROE: ${pct(company.metrics.profitability.returnOnEquity)}</p>`
-      + `<p>P/E: ${ratio(company.metrics.valuation.peRatio)}</p>`
-      + `<button type="button" data-review-ticker="${escapeHtml(company.identity.ticker)}">Review fundamentals</button></article>`
-    )).join('');
-  } catch (error) {
-    message.textContent = error.message || 'Unable to screen the loaded companies.';
-  }
+  if (!screenResults) return;
+  const { data, pagination } = screenResults;
+  message.textContent = `${pagination.totalItems ?? data.length} matching companies · page ${pagination.page} of ${Math.max(1, pagination.totalPages)}. Provider metrics; not investment advice.`;
+  results.innerHTML = data.map((company) => (
+    `<article class="screen-result"><h3>${escapeHtml(company.name)}</h3>`
+    + `<p>${escapeHtml(company.ticker)} · ${escapeHtml(company.sector)}${company.exchange ? ` · ${escapeHtml(company.exchange)}` : ''}</p>`
+    + `<p>Revenue growth: ${pct(company.revenueGrowth)} · ROE: ${pct(company.roe)} · P/E: ${ratio(company.peRatio)}</p>`
+    + `<button type="button" data-screen-ticker="${escapeHtml(company.ticker)}" data-screen-action="details">View details</button> `
+    + `<button type="button" data-screen-ticker="${escapeHtml(company.ticker)}" data-screen-action="compare">Add to comparison</button> `
+    + `<button type="button" data-screen-ticker="${escapeHtml(company.ticker)}" data-screen-action="portfolio">Add to portfolio</button></article>`
+  )).join('') + (pagination.page > 1 ? `<button type="button" data-screen-page="${pagination.page - 1}">Previous page</button>` : '')
+    + (pagination.page < pagination.totalPages ? `<button type="button" data-screen-page="${pagination.page + 1}">Next page</button>` : '');
 }
 
 function renderPortfolio() {

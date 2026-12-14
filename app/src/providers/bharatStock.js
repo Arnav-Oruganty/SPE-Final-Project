@@ -33,6 +33,24 @@ class BharatStockProvider {
       .map((item) => ({ ticker: item.symbol, name: item.company_name, region: 'India', currency: 'INR' }));
   }
 
+  async screenStocks(criteria, page = 1) {
+    const params = new URLSearchParams({ page: String(page), page_size: '20' });
+    if (criteria.sector) params.set('sector', criteria.sector);
+    if (criteria.minRevenueGrowth !== null) params.append('filter', `revenue_growth_yoy.gte.${criteria.minRevenueGrowth}`);
+    if (criteria.minReturnOnEquity !== null) params.append('filter', `roe.gte.${criteria.minReturnOnEquity}`);
+    if (criteria.maxPeRatio !== null) params.append('filter', `pe_ratio.lte.${criteria.maxPeRatio}`);
+    const payload = await this.request(`screener?${params}`);
+    if (!Array.isArray(payload.data) || !payload.pagination || !Number.isInteger(payload.pagination.total_pages)) {
+      throw new Error('BharatStock returned invalid screener results');
+    }
+    return {
+      data: payload.data.filter((row) => /^[A-Z0-9.-]{1,15}$/.test(row.symbol || '') && typeof row.company_name === 'string')
+        .map((row) => ({ ticker: row.symbol, name: row.company_name, sector: row.sector || 'Unclassified', exchange: row.exchange || null,
+          revenueGrowth: number(row.revenue_growth_yoy), roe: number(row.roe), peRatio: number(row.pe_ratio), computedAt: row.computed_at || null })),
+      pagination: { page, totalPages: payload.pagination.total_pages, totalItems: payload.pagination.total_items ?? null }
+    };
+  }
+
   async getCompany(ticker) {
     const cached = this.cache.get(ticker);
     if (cached && cached.expiresAt > this.now()) return cached.company;

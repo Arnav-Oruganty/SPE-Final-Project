@@ -23,16 +23,16 @@
     <article class="panel"><div class="panel-head"><div><p class="eyebrow">PERFORMANCE</p><h2>Profitability profile</h2></div></div><div class="bars" id="bars"></div><p class="note">Margins are derived from the latest normalized annual statements.</p></article></section>
     <section class="panel trends"><div class="panel-head"><div><p class="eyebrow">HISTORICAL PERFORMANCE</p><h2>Revenue and earnings trend</h2></div></div><div id="trend-chart" role="list" aria-label="Annual revenue and net income"></div><p class="note" id="trend-note"></p></section>
     <section class="panel screener" id="screener">
-      <div class="panel-head"><div><p class="eyebrow">REQUIREMENT-BASED RESEARCH</p><h2>Screen loaded companies</h2></div><span class="tag">Transparent filters</span></div>
-      <p class="note">Set explicit metric requirements to find matches among companies you have loaded. This is a research screener, not personalized investment advice; missing data will not satisfy an active filter.</p>
+      <div class="panel-head"><div><p class="eyebrow">REQUIREMENT-BASED RESEARCH</p><h2>Find matching stocks</h2></div><span class="tag">Market-wide search</span></div>
+      <p class="note">Find listed companies matching your requirements. BharatStock's screener uses its own refreshed metrics; they may differ from the annual calculations in company details. Missing data does not satisfy a filter.</p>
       <form id="screener-form" class="criteria-form">
-        <label for="screen-sector">Sector contains<input id="screen-sector" type="text" maxlength="60" placeholder="e.g. Banking"></label>
+        <label for="screen-sector">Sector (exact name)<input id="screen-sector" type="text" maxlength="60" placeholder="e.g. Financial Services"></label>
         <label for="screen-growth">Minimum revenue growth (%)<input id="screen-growth" type="number" step="any" placeholder="Any"></label>
         <label for="screen-roe">Minimum ROE (%)<input id="screen-roe" type="number" step="any" placeholder="Any"></label>
         <label for="screen-pe">Maximum P/E (x)<input id="screen-pe" type="number" min="0.01" step="any" placeholder="Any"></label>
         <div class="form-actions"><button type="submit">Find matches</button><button type="button" class="plain" id="clear-screener">Clear filters</button></div>
       </form>
-      <p id="screener-message" class="status-message" role="status">Search and load companies before screening.</p>
+      <p id="screener-message" class="status-message" role="status">Enter at least one requirement to find matching listed companies.</p>
       <div id="screener-results" class="screener-results"></div>
     </section>
     <section class="panel portfolio" id="portfolio">
