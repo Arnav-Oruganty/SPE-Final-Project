@@ -103,13 +103,21 @@ function persistenceFailure(res, error, requestId) {
 }
 
 async function resolveCompany(ticker, requestId) {
+  const provider = app.locals.dataProvider;
+  // L1 cache: this pod's in-memory provider cache avoids a database round trip.
+  const memoryCached = provider?.getCachedCompany?.(ticker);
+  if (memoryCached) return memoryCached;
+
+  // L2 cache: PostgreSQL is durable and shared by all application replicas.
   const repository = app.locals.financialRepository;
   if (repository) {
     const cached = await repository.getFreshCompany(ticker);
-    if (cached && cached.dataContext.source === 'BharatStock' && cached.dataContext.currency === 'INR') return cached;
+    if (cached && cached.dataContext.source === 'BharatStock' && cached.dataContext.currency === 'INR') {
+      provider?.cacheCompany?.(ticker, cached);
+      return cached;
+    }
   }
 
-  const provider = app.locals.dataProvider;
   if (!provider) throw new Error('BharatStock API key is not configured');
 
   const startedAt = Date.now();

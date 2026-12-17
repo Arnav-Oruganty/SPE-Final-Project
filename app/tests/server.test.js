@@ -130,11 +130,16 @@ test('returns an explicit gateway error when the provider fails', async () => {
 
 test('serves a fresh persisted record before requesting provider data', async () => {
   const cached = structuredClone(fixtureCompany);
+  let warmedCompany = null;
   app.locals.financialRepository = {
     getFreshCompany: async () => cached,
     saveCompany: async () => assert.fail('fresh cache should not be written')
   };
-  app.locals.dataProvider = { getCompany: async () => assert.fail('fresh cache should avoid provider request') };
+  app.locals.dataProvider = {
+    getCachedCompany: () => null,
+    cacheCompany: (_ticker, company) => { warmedCompany = company; },
+    getCompany: async () => assert.fail('fresh cache should avoid provider request')
+  };
 
   const response = await fetch(`${baseUrl}/api/companies/RELIANCE`);
   const result = await response.json();
@@ -144,6 +149,26 @@ test('serves a fresh persisted record before requesting provider data', async ()
   assert.equal(response.status, 200);
   assert.equal(result.dataContext.source, 'BharatStock');
   assert.equal(result.dataContext.currency, 'INR');
+  assert.equal(warmedCompany, cached);
+});
+
+test('serves the in-memory cache before checking PostgreSQL', async () => {
+  const memoryCached = structuredClone(fixtureCompany);
+  app.locals.financialRepository = {
+    getFreshCompany: async () => assert.fail('memory cache should avoid database read')
+  };
+  app.locals.dataProvider = {
+    getCachedCompany: (ticker) => ticker === 'RELIANCE' ? memoryCached : null,
+    getCompany: async () => assert.fail('memory cache should avoid provider request')
+  };
+
+  const response = await fetch(`${baseUrl}/api/companies/RELIANCE`);
+  const result = await response.json();
+  app.locals.financialRepository = null;
+  app.locals.dataProvider = null;
+
+  assert.equal(response.status, 200);
+  assert.equal(result.identity.ticker, 'RELIANCE');
 });
 
 test('refreshes expired persisted data and returns a service error for store failures', async () => {

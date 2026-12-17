@@ -16,6 +16,7 @@ test('maps Indian annual statements, preserves missing values and caches respons
   const company = await provider.getCompany('RELIANCE');
   await provider.getCompany('RELIANCE');
   assert.equal(calls, 2);
+  assert.equal(provider.getCachedCompany('RELIANCE'), company);
   assert.equal(company.dataContext.currency, 'INR');
   assert.equal(company.market.sharesOutstanding, 10);
   assert.equal(company.financials.income.previousRevenue, 800);
@@ -24,6 +25,18 @@ test('maps Indian annual statements, preserves missing values and caches respons
   assert.equal(metrics.valuation.marketCap, 1000);
   assert.equal(metrics.growth.freeCashFlow, 150);
   assert.equal(metrics.growth.revenueGrowth, 25);
+});
+
+test('can warm and expire the in-memory company cache without calling the provider', () => {
+  let now = 1000;
+  const provider = new BharatStockProvider('secret', { now: () => now });
+  const company = { identity: { ticker: 'TCS' } };
+
+  provider.cacheCompany('TCS', company);
+  assert.equal(provider.getCachedCompany('TCS'), company);
+
+  now += 24 * 60 * 60 * 1000;
+  assert.equal(provider.getCachedCompany('TCS'), null);
 });
 
 test('rejects quota errors without exposing the key', async () => {

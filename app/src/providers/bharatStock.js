@@ -53,12 +53,24 @@ class BharatStockProvider {
     };
   }
 
-  async getCompany(ticker) {
+  getCachedCompany(ticker) {
     const cached = this.cache.get(ticker);
-    if (cached && cached.expiresAt > this.now()) return cached.company;
+    if (!cached) return null;
+    if (cached.expiresAt > this.now()) return cached.company;
+    this.cache.delete(ticker);
+    return null;
+  }
+
+  cacheCompany(ticker, company) {
+    this.cache.set(ticker, { company, expiresAt: this.now() + TTL });
+  }
+
+  async getCompany(ticker) {
+    const cached = this.getCachedCompany(ticker);
+    if (cached) return cached;
     if (this.pending.has(ticker)) return this.pending.get(ticker);
     const task = this.loadCompany(ticker).then((company) => {
-      this.cache.set(ticker, { company, expiresAt: this.now() + TTL });
+      this.cacheCompany(ticker, company);
       return company;
     }).finally(() => this.pending.delete(ticker));
     this.pending.set(ticker, task);
